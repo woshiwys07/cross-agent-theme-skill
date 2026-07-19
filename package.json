@@ -1,0 +1,20 @@
+{
+  "name": "cross-agent-theme-skill",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "bin": {
+    "theme-skill": "scripts/theme.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check scripts/theme.mjs && node --test"
+  },
+  "dependencies": {
+    "@codedrobe/core": "0.6.1",
+    "sharp": "0.35.3"
+  }
+}

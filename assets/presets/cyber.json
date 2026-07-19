@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "cyber",
+  "displayName": "赛博",
+  "mode": "dark",
+  "keywords": ["cyber", "赛博", "科技", "黑金", "终端", "红蓝"],
+  "colors": {
+    "background": "#080D12",
+    "surface": "#101923",
+    "surfaceStrong": "#162431",
+    "sidebar": "#0B131B",
+    "text": "#E9F4FA",
+    "muted": "#91A6B2",
+    "accent": "#FF4D6D",
+    "accentSoft": "#46202B",
+    "border": "#1CA7C9",
+    "shadow": "#00000073"
+  }
+}

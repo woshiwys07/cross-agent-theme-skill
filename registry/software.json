@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "software": [
+    {
+      "softwareId": "workbuddy",
+      "displayName": "Tencent WorkBuddy",
+      "aliases": [
+        "workbuddy",
+        "腾讯 workbuddy",
+        "腾讯云代码助手"
+      ],
+      "platforms": [
+        "win32",
+        "darwin"
+      ],
+      "providerBindings": [
+        {
+          "provider": "codedrobe",
+          "providerAppId": "workbuddy"
+        }
+      ],
+      "supportTier": "experimental",
+      "verifiedVersions": [
+        "5.2.6"
+      ],
+      "knownRisks": [
+        "electron-dom-version-coupling",
+        "host-process-restart"
+      ]
+    }
+  ]
+}

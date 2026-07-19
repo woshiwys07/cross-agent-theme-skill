@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "aurora",
+  "displayName": "极光",
+  "mode": "light",
+  "keywords": ["aurora", "极光", "绿色", "紫色", "夜空", "渐变"],
+  "colors": {
+    "background": "#F3FAF7",
+    "surface": "#FFFFFF",
+    "surfaceStrong": "#F8FCFA",
+    "sidebar": "#E6F4EE",
+    "text": "#15352B",
+    "muted": "#526F65",
+    "accent": "#147A5C",
+    "accentSoft": "#CDEFE2",
+    "border": "#6550B8",
+    "shadow": "#173D3226"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "galaxy",
+  "displayName": "银河",
+  "mode": "dark",
+  "keywords": ["galaxy", "银河", "星空", "宇宙", "深蓝", "梦幻"],
+  "colors": {
+    "background": "#090A1F",
+    "surface": "#151635",
+    "surfaceStrong": "#1D1E47",
+    "sidebar": "#10112A",
+    "text": "#F4F2FF",
+    "muted": "#AAA6C9",
+    "accent": "#9A7BFF",
+    "accentSoft": "#352D62",
+    "border": "#556BE8",
+    "shadow": "#00000070"
+  }
+}

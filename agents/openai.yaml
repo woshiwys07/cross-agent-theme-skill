@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cross-Agent Theme"
+  short_description: "跨 Agent 生成、应用、验证并一键恢复可逆软件主题"
+  default_prompt: "Use $cross-agent-theme to create a reversible theme for my target software from a description or reference image, verify it, and provide one-click restore."

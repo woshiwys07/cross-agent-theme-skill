@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "sakura",
+  "displayName": "樱花",
+  "mode": "light",
+  "keywords": ["sakura", "樱花", "粉色", "柔和", "甜美", "春日"],
+  "colors": {
+    "background": "#FFF8FA",
+    "surface": "#FFFDFE",
+    "surfaceStrong": "#FFFFFF",
+    "sidebar": "#F9EAF0",
+    "text": "#35272D",
+    "muted": "#745D67",
+    "accent": "#C14773",
+    "accentSoft": "#F5D7E2",
+    "border": "#E4B5C6",
+    "shadow": "#4B263226"
+  }
+}

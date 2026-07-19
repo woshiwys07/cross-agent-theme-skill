@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "summer",
+  "displayName": "夏日",
+  "mode": "light",
+  "keywords": ["summer", "夏日", "海边", "阳光", "清爽", "蓝黄"],
+  "colors": {
+    "background": "#F4FBFF",
+    "surface": "#FFFFFF",
+    "surfaceStrong": "#FFFFFF",
+    "sidebar": "#E7F7FC",
+    "text": "#173B4A",
+    "muted": "#5F7D88",
+    "accent": "#F2B544",
+    "accentSoft": "#FFF0BF",
+    "border": "#A9DDEB",
+    "shadow": "#164B5C1F"
+  }
+}

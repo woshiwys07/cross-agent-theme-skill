@@ -1,0 +1,261 @@
+/* Adapted from CodeDrobe Skills neutral WorkBuddy starter, Apache-2.0. */
+/* Replace selectors that are not present in the current `codedrobe dom snapshot`. */
+:root.codedrobe-host-workbuddy {
+  color-scheme: {{mode}} !important;
+  --theme-bg: {{background}};
+  --theme-surface: {{surface}};
+  --theme-surface-strong: {{surfaceStrong}};
+  --theme-sidebar: {{sidebar}};
+  --theme-text: {{text}};
+  --theme-muted: {{muted}};
+  --theme-accent: {{accent}};
+  --theme-accent-soft: {{accentSoft}};
+  --theme-border: {{border}};
+  --theme-shadow: {{shadow}};
+}
+
+html.codedrobe-host-workbuddy,
+html.codedrobe-host-workbuddy body,
+html.codedrobe-host-workbuddy #root,
+html.codedrobe-host-workbuddy .teams-container {
+  background:
+    linear-gradient(color-mix(in srgb, var(--theme-bg) 88%, transparent), color-mix(in srgb, var(--theme-sidebar) 94%, transparent)),
+    var(--codedrobe-image-texture, none) center / 720px auto repeat !important;
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-workbuddy :is(.conversation-sidebar, .conversation-list) {
+  background: var(--theme-sidebar) !important;
+  border-right: 1px solid var(--theme-border) !important;
+  box-shadow: 10px 0 28px color-mix(in srgb, var(--theme-shadow) 50%, transparent) !important;
+  color: var(--theme-text) !important;
+  backdrop-filter: blur(18px) saturate(1.06);
+}
+
+html.codedrobe-host-workbuddy .conversation-sidebar :is(a, button, [role="button"]) {
+  border-radius: 10px !important;
+  color: var(--theme-text) !important;
+  transition: background-color .16s ease, transform .16s ease !important;
+}
+
+html.codedrobe-host-workbuddy .conversation-sidebar :is(a, button, [role="button"]):hover {
+  background: var(--theme-accent-soft) !important;
+  transform: translateX(2px);
+}
+
+html.codedrobe-host-workbuddy .conversation-sidebar :is(.active, [aria-current="page"], [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--theme-accent) 22%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--theme-border) !important;
+}
+
+html.codedrobe-host-workbuddy :is(.teams-content-wrapper, .teams-main-content, .main-content, .chat-container, .wb-cb-chat) {
+  background: transparent !important;
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-workbuddy .teams-content-wrapper {
+  border-radius: 20px 0 0 !important;
+  box-shadow: -8px 0 28px color-mix(in srgb, var(--theme-shadow) 42%, transparent) !important;
+  overflow: hidden;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"],
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] body,
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] #root,
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .teams-container {
+  background:
+    radial-gradient(circle at 84% 12%, color-mix(in srgb, var(--theme-accent-soft) 66%, transparent), transparent 34%),
+    linear-gradient(135deg, color-mix(in srgb, var(--theme-bg) 34%, transparent), color-mix(in srgb, var(--theme-surface) 28%, transparent)),
+    var(--codedrobe-image-texture, none) right top / cover no-repeat !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] :is(.conversation-sidebar, .conversation-list) {
+  background: color-mix(in srgb, var(--theme-sidebar) 92%, transparent) !important;
+  border-right-color: color-mix(in srgb, var(--theme-border) 88%, transparent) !important;
+  box-shadow: 12px 0 32px color-mix(in srgb, var(--theme-shadow) 62%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(1.08);
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .teams-content-wrapper {
+  background:
+    radial-gradient(circle at 84% 12%, color-mix(in srgb, var(--theme-accent-soft) 12%, transparent), transparent 34%),
+    linear-gradient(135deg, color-mix(in srgb, var(--theme-bg) 16%, transparent), color-mix(in srgb, var(--theme-surface) 10%, transparent)),
+    var(--codedrobe-image-texture, none) right top / cover no-repeat !important;
+  backdrop-filter: none;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .chat-container:not(.chat-container--welcome) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--theme-surface) 18%, transparent), color-mix(in srgb, var(--theme-bg) 12%, transparent)) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 52%, transparent) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 18px 46px color-mix(in srgb, var(--theme-shadow) 64%, transparent), inset 0 1px color-mix(in srgb, white 82%, transparent) !important;
+  backdrop-filter: blur(2px) saturate(1.03);
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .wb-home-composer__input-slot > section {
+  background: color-mix(in srgb, var(--theme-surface-strong) 96%, transparent) !important;
+  border-color: color-mix(in srgb, var(--theme-accent) 58%, var(--theme-border)) !important;
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--theme-shadow) 72%, transparent), inset 0 1px rgba(255, 255, 255, .86) !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .group-messages {
+  background: transparent !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .cb-assistant-message {
+  margin-block: 8px !important;
+  padding: 18px 20px !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 58%, transparent) !important;
+  border-radius: 18px !important;
+  background: color-mix(in srgb, var(--theme-surface) 92%, transparent) !important;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--theme-shadow) 38%, transparent) !important;
+  backdrop-filter: blur(16px);
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .cb-markdown {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"] .chat-container:not(.chat-container--welcome) :is(table, pre, blockquote) {
+  background: color-mix(in srgb, var(--theme-surface) 97%, transparent) !important;
+  border-color: color-mix(in srgb, var(--theme-border) 84%, transparent) !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--theme-shadow) 42%, transparent) !important;
+}
+
+html.codedrobe-host-workbuddy .wb-home-page {
+  width: min(980px, calc(100% - 32px)) !important;
+  max-width: none !important;
+  gap: 14px !important;
+}
+
+html.codedrobe-host-workbuddy .wb-home-header {
+  position: relative !important;
+  isolation: isolate;
+  min-height: 270px !important;
+  padding: 42px 46px !important;
+  overflow: hidden !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 24px !important;
+  background-color: var(--theme-surface-strong) !important;
+  background-image:
+    linear-gradient(90deg, var(--theme-surface-strong) 0 48%, color-mix(in srgb, var(--theme-surface-strong) 82%, transparent) 66%, transparent 90%),
+    var(--codedrobe-image-hero, linear-gradient(135deg, var(--theme-accent-soft), var(--theme-bg))) !important;
+  background-repeat: no-repeat !important;
+  background-position: center, right center !important;
+  background-size: 100% 100%, cover !important;
+  box-shadow: 0 20px 46px var(--theme-shadow), inset 0 1px color-mix(in srgb, white 72%, transparent) !important;
+}
+
+html.codedrobe-host-workbuddy :is(.wb-home-header__title, .wb-home-header__subtitle) {
+  position: relative;
+  z-index: 1;
+  width: 56% !important;
+  color: var(--theme-text) !important;
+  text-align: left !important;
+}
+
+html.codedrobe-host-workbuddy :is(.wb-scene-tabs, .quick-actions__item) {
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 14px !important;
+  background: color-mix(in srgb, var(--theme-surface) 88%, transparent) !important;
+  color: var(--theme-text) !important;
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--theme-shadow) 58%, transparent) !important;
+  backdrop-filter: blur(16px) saturate(1.08);
+}
+
+html.codedrobe-host-workbuddy .quick-actions__item {
+  transition: transform .16s ease, box-shadow .16s ease !important;
+}
+
+html.codedrobe-host-workbuddy .quick-actions__item:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 11px 24px var(--theme-shadow) !important;
+}
+
+html.codedrobe-host-workbuddy :is(.wb-home-composer__input-slot > section, .chat-container section:has([role="textbox"])) {
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 20px !important;
+  background: var(--theme-surface-strong) !important;
+  color: var(--theme-text) !important;
+  box-shadow: 0 14px 34px var(--theme-shadow), inset 0 1px color-mix(in srgb, white 76%, transparent) !important;
+  backdrop-filter: blur(16px);
+}
+
+html.codedrobe-host-workbuddy [role="textbox"][contenteditable="true"] {
+  color: var(--theme-text) !important;
+  caret-color: var(--theme-accent) !important;
+}
+
+html.codedrobe-host-workbuddy :is(button, [role="button"]):focus-visible,
+html.codedrobe-host-workbuddy :is(a, input, textarea):focus-visible {
+  outline: 2px solid var(--theme-accent) !important;
+  outline-offset: 2px !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"]
+  .chat-container:not(.chat-container--welcome)
+  section:has([role="textbox"]) {
+  border: 0 !important;
+  border-radius: 20px !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 94%, transparent) !important;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--theme-shadow) 62%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(1.04);
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"]
+  .chat-container:not(.chat-container--welcome)
+  section:has([role="textbox"]):focus-within {
+  box-shadow:
+    0 0 0 2px var(--theme-accent),
+    0 16px 38px color-mix(in srgb, var(--theme-shadow) 68%, transparent) !important;
+}
+
+html.codedrobe-host-workbuddy[data-codedrobe-theme="sakura"]
+  [role="textbox"][contenteditable="true"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--theme-text) !important;
+  caret-color: var(--theme-accent) !important;
+}
+
+html.codedrobe-host-workbuddy .chat-container:not(.chat-container--welcome) :is(table, pre, blockquote) {
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--theme-surface) 78%, transparent) !important;
+}
+
+html.codedrobe-host-workbuddy .chat-container:not(.chat-container--welcome) pre {
+  overflow: auto !important;
+  box-shadow: inset 0 1px color-mix(in srgb, var(--theme-text) 12%, transparent) !important;
+}
+
+html.codedrobe-host-workbuddy :is(a, button, input, textarea, [contenteditable="true"]) {
+  accent-color: var(--theme-accent);
+}
+
+html.codedrobe-host-workbuddy * {
+  scrollbar-color: color-mix(in srgb, var(--theme-accent) 38%, transparent) transparent;
+}
+
+@media (max-width: 820px) {
+  html.codedrobe-host-workbuddy .wb-home-header {
+    padding: 28px !important;
+    background-image: linear-gradient(color-mix(in srgb, var(--theme-surface-strong) 86%, transparent), color-mix(in srgb, var(--theme-surface-strong) 92%, transparent)), var(--codedrobe-image-hero, none) !important;
+  }
+
+  html.codedrobe-host-workbuddy :is(.wb-home-header__title, .wb-home-header__subtitle) {
+    width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.codedrobe-host-workbuddy *,
+  html.codedrobe-host-workbuddy *::before,
+  html.codedrobe-host-workbuddy *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
