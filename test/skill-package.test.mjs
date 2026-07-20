@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import yaml from "js-yaml";
 
 const read = (filename) => readFile(new URL(`../${filename}`, import.meta.url), "utf8");
 
@@ -125,7 +126,14 @@ test("keeps the version-bound CodeDrobe traework closed loop in case evidence", 
 
 test("keeps Agent metadata platform-neutral", async () => {
   const metadata = await read("agents/openai.yaml");
+  const parsed = yaml.load(metadata);
 
+  assert.ok(parsed && typeof parsed === "object" && !Array.isArray(parsed));
+  assert.deepEqual(Object.keys(parsed), ["interface"]);
+  assert.ok(parsed.interface && typeof parsed.interface === "object" && !Array.isArray(parsed.interface));
+  assert.equal(parsed.interface.display_name, "Cross-Agent Theme");
+  assert.equal(typeof parsed.interface.short_description, "string");
+  assert.equal(typeof parsed.interface.default_prompt, "string");
   assert.match(metadata, /\$cross-agent-theme/);
   assert.doesNotMatch(metadata, /reversible WorkBuddy theme/i);
   assert.match(metadata, /目标软件/);
@@ -134,6 +142,18 @@ test("keeps Agent metadata platform-neutral", async () => {
 test("keeps TRAE and WorkBuddy host entries thin", async () => {
   const request = "使用 cross-agent-theme，把目标软件换成主题库里的樱花玻璃；按 SKILL.md 自主研究、申请必要授权、完整验收和恢复测试，成功后保持主题启用。";
   const capabilities = ["文件读写", "命令执行", "网络研究", "截图/窗口交互", "审批能力"];
+  const copiedProtocol = [
+    /\bUNDERSTAND\s*->|CAPABILITY_CHECK|THEME_SOURCE|TARGET_DISCOVERY|PROVIDER_RESEARCH|PAINT_STACK|CONTRACT_BUILD|QUALIFY_APPLY|REPEATED_RESTORE|FINAL_APPLY|FINAL_VERIFY|DELIVER_ACTIVE/,
+    /^#{1,6}\s*(?:Required state machine|协议状态机|状态机)\s*$|状态机\s*[：:]/im,
+    /providerBindings|(?:CodeDrobe[^\n]*Provider|Provider[^\n]*CodeDrobe)|(?:CodeDrobe|Provider)[^\n]*(?:绑定|binding|app id|provider app id)|(?:绑定|binding|app id|provider app id)[^\n]*(?:CodeDrobe|Provider)/i,
+  ];
+  const copiedExamples = [
+    "UNDERSTAND -> CAPABILITY_CHECK -> THEME_SOURCE",
+    "## Required state machine",
+    "CodeDrobe Provider 绑定：traework",
+  ];
+  copiedProtocol.forEach((pattern, index) => assert.match(copiedExamples[index], pattern));
+  copiedProtocol.forEach((pattern) => assert.doesNotMatch("blocked-before-mutation", pattern));
 
   const readme = await read("agents/README.md");
   assert.match(readme, /宿主格式和发现目录由宿主决定/);
@@ -150,7 +170,8 @@ test("keeps TRAE and WorkBuddy host entries thin", async () => {
     for (const capability of capabilities) assert.match(value, new RegExp(capability));
     assert.match(value, /blocked-before-mutation/);
     assert.ok(value.split(/\r?\n/).length <= 40, file);
-    assert.doesNotMatch(value, /nth-child|app\.asar|providerBindings/);
+    assert.doesNotMatch(value, /nth-child|app\.asar/);
+    for (const pattern of copiedProtocol) assert.doesNotMatch(value, pattern);
     assert.doesNotMatch(value, /已在.*(?:TRAE|WorkBuddy).*验证|官方.*(?:安装|集成)/i);
   }
 
