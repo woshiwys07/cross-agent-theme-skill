@@ -1,0 +1,1 @@
+Create a 16:9 dark premium abstract desktop AI workspace background with midnight navy, restrained cyan and violet neon ribbons, subtle glass reflections and deep negative space, luminous detail only at outer edges, broad low-contrast center and lower-right safe area, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

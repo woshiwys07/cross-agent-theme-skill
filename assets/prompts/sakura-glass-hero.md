@@ -1,0 +1,1 @@
+Create a 16:9 premium abstract desktop AI workspace background in pale sakura pink, translucent glass petals, soft pearlescent light, airy spring haze, restrained detail along the far left and upper corners, calm low-contrast center and lower-right safe area for messages and a composer, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

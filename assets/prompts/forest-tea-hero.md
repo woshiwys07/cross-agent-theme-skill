@@ -1,0 +1,1 @@
+Create a 16:9 tranquil abstract desktop AI workspace background with muted tea green, soft botanical shadows and layered rice-paper translucency, no literal plants in the center, restrained natural detail near corners, broad low-contrast center and lower-right safe area, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.
