@@ -57,11 +57,11 @@ test("removes sensitive string values from nested objects and arrays without mut
   assert.deepEqual(sanitizeEvidence(evidence), {
     children: [
       { role: "button" },
-      { selector: ".safe" },
-      { selector: ".safe" },
-      { selector: ".safe" },
-      { selector: ".safe" },
-      { selector: ".safe" },
+      {},
+      {},
+      {},
+      {},
+      {},
     ],
     layout: { width: 100, height: 40, visible: true },
   });
@@ -79,7 +79,6 @@ test("keeps only explicitly safe structural scalar fields", () => {
     arbitraryNumber: 13800000000,
     arbitraryBoolean: true,
   }), {
-    selector: ".panel:hover",
     role: "dialog",
     tagName: "SECTION",
     width: 320,
@@ -88,6 +87,34 @@ test("keeps only explicitly safe structural scalar fields", () => {
   assert.deepEqual(sanitizeEvidence([null, true, 3, "relative-token", { role: "button" }]), [
     { role: "button" },
   ]);
+});
+
+test("validates safe string fields by their field semantics", () => {
+  assert.deepEqual(sanitizeEvidence({
+    selector: "[data-node][href=\"https://example.com/private\"]",
+    className: "panel alice@example.com",
+    role: "Alice private role",
+    display: "C:\\Users\\Alice\\private",
+    position: "/home/alice/private",
+    tagName: "private-chat-Alice",
+    nodeName: "file://server/private",
+    inputType: "Alice's draft",
+    children: [
+      { selector: "[data-chat]", role: "textbox" },
+      { selector: "#alice" },
+      { selector: ".alice@example.com" },
+      { display: "flex", position: "absolute", overflow: "auto" },
+      { tagName: "DIV", nodeName: "SVG", inputType: "search" },
+    ],
+  }), {
+    children: [
+      { selector: "[data-chat]", role: "textbox" },
+      {},
+      {},
+      { display: "flex", position: "absolute", overflow: "auto" },
+      { tagName: "DIV", nodeName: "SVG", inputType: "search" },
+    ],
+  });
 });
 
 test("deletes only explicit transient screenshot files and de-duplicates paths", async () => {
