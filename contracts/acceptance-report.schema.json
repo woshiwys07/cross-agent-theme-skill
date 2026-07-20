@@ -10,8 +10,8 @@
     "receipts", "finalStatus", "knownBoundaries"
   ],
   "$defs": {
-    "nonBlank": { "type": "string", "minLength": 1, "pattern": "\\S" },
-    "evidencePath": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "evidencePath": { "$ref": "#/$defs/nonBlank" },
     "technicalEvidence": {
       "type": "object",
       "additionalProperties": false,

@@ -506,3 +506,21 @@ test("rejects blank report identity and known-boundary strings", () => {
     (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
   );
 });
+
+test("builder rejects Unicode format-only receipt and evidence strings", () => {
+  assert.throws(
+    () => buildAcceptanceReport({
+      ...base,
+      receipts: { ...base.receipts, apply: "\u200B" },
+      trace: activeTrace,
+    }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+
+  const results = structuredClone(base.results);
+  results.visual[0].screenshot = "\u200B";
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});

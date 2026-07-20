@@ -282,6 +282,33 @@ test("requires nonblank acceptance identities and boundaries", async () => {
   assert.equal(validateContract("acceptance-report", blankBoundary).valid, false);
 });
 
+test("rejects Unicode format-only acceptance strings without rejecting real text", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const active = values["acceptance-report"];
+  const formatOnlyCases = [
+    ["target software", (value) => { value.target.software = "\u200B"; }],
+    ["provider id", (value) => { value.provider.id = "\u200B"; }],
+    ["theme source", (value) => { value.theme.source = "\u200B"; }],
+    ["known boundary", (value) => { value.knownBoundaries = ["\u200B"]; }],
+    ["receipt", (value) => { value.receipts.apply = "\u200B"; }],
+    ["technical evidence", (value) => { value.results.technical[0].evidence = "\u200B"; }],
+  ];
+  for (const [name, mutate] of formatOnlyCases) {
+    const value = structuredClone(active);
+    mutate(value);
+    assert.equal(validateContract("acceptance-report", value).valid, false, name);
+  }
+
+  const realText = structuredClone(active);
+  realText.target.software = "TRAE 中文版";
+  realText.provider.id = "提供方-1";
+  realText.theme.source = "主题库";
+  realText.knownBoundaries = ["Windows 原生标题栏"];
+  realText.receipts.apply = "证据/apply.json";
+  realText.results.technical[0].evidence = "证据/compatible.json";
+  assert.deepEqual(validateContract("acceptance-report", realText), { valid: true, errors: [] });
+});
+
 test("throws a stable error for an unknown kind", () => {
   assert.throws(
     () => assertContract("unknown", {}),

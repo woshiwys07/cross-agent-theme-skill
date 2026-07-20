@@ -43,7 +43,7 @@ function issue(code, path, message) {
 }
 
 function isNonblank(value) {
-  return typeof value === "string" && value.trim().length > 0;
+  return typeof value === "string" && value.replace(/[\s\p{Cf}]/gu, "").length > 0;
 }
 
 function expectedActiveKeys(kind) {
@@ -154,6 +154,14 @@ function validatePassedResults(report, errors) {
           "ACCEPTANCE_RESULT_FAILED",
           `$.results.${kind}[${index}].passed`,
           "交付终态中的验收结果必须明确 passed:true。",
+        ));
+      }
+      const evidence = kind === "visual" ? item?.screenshot : item?.evidence;
+      if (!isNonblank(evidence)) {
+        errors.push(issue(
+          "ACCEPTANCE_EVIDENCE_INVALID",
+          `$.results.${kind}[${index}].${kind === "visual" ? "screenshot" : "evidence"}`,
+          "验收证据必须包含 Unicode 空白和格式字符之外的内容。",
         ));
       }
     });
