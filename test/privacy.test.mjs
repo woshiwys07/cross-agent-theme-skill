@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, stat, writeFile, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, stat, symlink, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 
 import { removeTransientScreenshots, sanitizeEvidence } from "../src/privacy.mjs";
@@ -37,23 +37,57 @@ test("removes text identity form links media queries and absolute paths recursiv
 test("removes sensitive string values from nested objects and arrays without mutating input", () => {
   const evidence = {
     safe: "button",
-    nested: {
-      route: "https://example.com/private",
-      local: "/Users/alice/private.png",
-      nodes: ["safe-token", "C:\\Users\\alice\\shot.png", { role: "button", name: "Alice" }],
-    },
+    content: "private chat text",
+    userEmail: "alice@example.com",
+    phoneNumber: "+86 13800000000",
+    fullName: "Alice Example",
+    children: [
+      "private chat text",
+      { role: "button", content: "private label", userEmail: "alice@example.com" },
+      { selector: ".safe", href: "  https://example.com/private" },
+      { selector: ".safe", src: "file://server/private.png" },
+      { selector: ".safe", media: "blob:private" },
+      { selector: ".safe", payload: "data:text/plain,private" },
+      { selector: ".safe", download: "ftp://example.com/private" },
+    ],
+    layout: { width: 100, height: 40, visible: true, debug: "private" },
   };
   const before = structuredClone(evidence);
 
   assert.deepEqual(sanitizeEvidence(evidence), {
-    safe: "button",
-    nested: { nodes: ["safe-token", { role: "button" }] },
+    children: [
+      { role: "button" },
+      { selector: ".safe" },
+      { selector: ".safe" },
+      { selector: ".safe" },
+      { selector: ".safe" },
+      { selector: ".safe" },
+    ],
+    layout: { width: 100, height: 40, visible: true },
   });
   assert.deepEqual(evidence, before);
 });
 
-test("keeps JSON scalar structure when it is not sensitive", () => {
-  assert.deepEqual(sanitizeEvidence([null, true, 3, "relative-token"]), [null, true, 3, "relative-token"]);
+test("keeps only explicitly safe structural scalar fields", () => {
+  assert.deepEqual(sanitizeEvidence({
+    selector: ".panel:hover",
+    role: "dialog",
+    tagName: "SECTION",
+    width: 320,
+    hidden: false,
+    arbitraryText: "private",
+    arbitraryNumber: 13800000000,
+    arbitraryBoolean: true,
+  }), {
+    selector: ".panel:hover",
+    role: "dialog",
+    tagName: "SECTION",
+    width: 320,
+    hidden: false,
+  });
+  assert.deepEqual(sanitizeEvidence([null, true, 3, "relative-token", { role: "button" }]), [
+    { role: "button" },
+  ]);
 });
 
 test("deletes only explicit transient screenshot files and de-duplicates paths", async () => {
@@ -114,6 +148,46 @@ test("rejects directories and glob-like paths before deleting any file", async (
       (error) => error?.code === "SCREENSHOT_PATH_INVALID",
     );
     assert.equal((await lstat(directory)).isDirectory(), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects a symlink or junction parent without deleting its external target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-root-"));
+  const outside = await mkdtemp(join(tmpdir(), "theme-evidence-outside-"));
+  try {
+    const victim = join(outside, "victim.png");
+    const redirected = join(root, "redirected");
+    await writeFile(victim, "do-not-delete");
+    await symlink(outside, redirected, process.platform === "win32" ? "junction" : "dir");
+
+    await assert.rejects(
+      () => removeTransientScreenshots([join(redirected, "victim.png")]),
+      (error) => error?.code === "SCREENSHOT_PATH_REPARSE",
+    );
+    assert.equal((await stat(victim)).isFile(), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("validates path syntax before honoring retention approval", async () => {
+  await assert.rejects(
+    () => removeTransientScreenshots(["*.png"], { retainApproved: true }),
+    (error) => error?.code === "SCREENSHOT_PATH_INVALID",
+  );
+});
+
+test("de-duplicates equivalent paths using platform path rules and preserves the first spelling", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-"));
+  try {
+    const screenshot = join(root, "same.png");
+    const equivalent = `${root}${sep}.${sep}same.png`;
+    await writeFile(screenshot, "x");
+    const result = await removeTransientScreenshots([screenshot, equivalent]);
+    assert.deepEqual(result, { removed: [screenshot], missing: [] });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
