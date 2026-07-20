@@ -73,3 +73,65 @@ test("creates the operation store root on first use", async () => {
     await rm(parent, { recursive: true, force: true });
   }
 });
+
+test("persists Trae isolation and Provider restore state in the receipt", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trae-receipts-"));
+  const themeFile = join(root, "sakura.vsix");
+  try {
+    await writeFile(themeFile, "vsix", "utf8");
+    const store = createOperationStore(root);
+    const operation = await store.start({
+      appId: "trae-solo-cn",
+      provider: "trae-vsix",
+      providerVersion: "3.9.2",
+      appPath: "C:\\Trae\\TRAE SOLO CN.exe",
+      themeFile,
+      userDataDir: join(root, "user-data"),
+      extensionsDir: join(root, "extensions"),
+    });
+    const providerState = {
+      extensionId: "cross-agent-theme.cross-agent-theme-sakura",
+      originalColorTheme: "Dark",
+    };
+    await store.complete(operation, { status: "applied", providerState });
+    const receipt = await store.read(operation.receiptPath);
+
+    assert.equal(receipt.provider, "trae-vsix");
+    assert.equal(receipt.userDataDir, join(root, "user-data"));
+    assert.equal(receipt.extensionsDir, join(root, "extensions"));
+    assert.deepEqual(receipt.providerState, providerState);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("writes Trae enable entry with the same isolated directories", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trae-entrypoints-"));
+  const themeFile = join(root, "sakura.vsix");
+  try {
+    await writeFile(themeFile, "vsix", "utf8");
+    const store = createOperationStore(root, {
+      nodePath: "C:\\Program Files\\nodejs\\node.exe",
+      scriptPath: join(root, "theme-skill", "scripts", "theme.mjs"),
+    });
+    const operation = await store.start({
+      appId: "trae-solo-cn",
+      provider: "trae-vsix",
+      providerVersion: "3.9.2",
+      appPath: "C:\\Trae\\TRAE SOLO CN.exe",
+      themeFile,
+      userDataDir: join(root, "user-data"),
+      extensionsDir: join(root, "extensions"),
+    });
+    const entries = await store.writeWindowsEntries(operation);
+    const enable = await readFile(entries.enable, "utf8");
+
+    assert.match(enable, /--software "trae-solo-cn"/);
+    assert.match(enable, /--app-path "C:\\Trae\\TRAE SOLO CN\.exe"/);
+    assert.match(enable, /--user-data-dir /);
+    assert.match(enable, /--extensions-dir /);
+    assert.doesNotMatch(enable, /Test-NetConnection|restart-existing|WorkBuddy/i);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

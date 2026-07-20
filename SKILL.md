@@ -1,6 +1,6 @@
 ---
 name: cross-agent-theme
-description: Use when a user asks any AI Agent to create, apply, verify, replace, or restore a reversible software theme from a built-in preset, text description, reference image, or .codedrobe-theme package; requests one-click enable/restore; or needs target-software theme feasibility research. The executable MVP verifies Windows WorkBuddy 5.2.6 through CodeDrobe; every other target remains research-required until its Provider passes a real apply/restore loop.
+description: Use when a user asks any AI Agent to create, apply, verify, replace, or restore a reversible software theme from a built-in preset, text description, reference image, or .codedrobe-theme package; requests one-click enable/restore; or needs target-software theme feasibility research. The executable MVP experimentally verifies Windows WorkBuddy 5.2.6 and TRAE SOLO CN 0.1.36 through CodeDrobe; every other target or version remains research-required until its Provider passes a real apply/restore loop.
 ---
 
 # Cross-Agent Theme
@@ -51,6 +51,8 @@ node scripts/theme.mjs verify --software workbuddy --theme <absolute-theme> --js
 - Stop adding page-specific selector patches. Mark an unstable route `Experimental Failed`.
 
 Read [codedrobe-provider.md](references/codedrobe-provider.md) for the verified WorkBuddy path. For an unregistered target, complete the official-interface, mature-project, and feasibility/rollback research in [workflow.md](references/workflow.md); do not invent support.
+
+TRAE SOLO CN `0.1.36` on the verified Windows build has a version-bound `experimental` CodeDrobe path; read [traework-provider.md](references/traework-provider.md) before using it. The separate isolated native VSIX experiment did not complete its loop and remains inactive; read [trae-vsix-provider.md](references/trae-vsix-provider.md) only when researching that legacy path.
 
 ## Continue in a new conversation
 

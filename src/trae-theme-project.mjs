@@ -1,0 +1,170 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+function safeThemeId(value) {
+  const id = String(value)
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return id || "generated-theme";
+}
+
+function workbenchColors(colors) {
+  return {
+    focusBorder: colors.accent,
+    foreground: colors.text,
+    descriptionForeground: colors.muted,
+    "activityBar.background": colors.sidebar,
+    "activityBar.foreground": colors.text,
+    "activityBar.inactiveForeground": colors.muted,
+    "activityBar.activeBorder": colors.accent,
+    "activityBarBadge.background": colors.accent,
+    "activityBarBadge.foreground": colors.surfaceStrong,
+    "badge.background": colors.accent,
+    "badge.foreground": colors.surfaceStrong,
+    "button.background": colors.accent,
+    "button.foreground": colors.surfaceStrong,
+    "button.hoverBackground": colors.border,
+    "checkbox.background": colors.surface,
+    "checkbox.border": colors.border,
+    "dropdown.background": colors.surface,
+    "dropdown.border": colors.border,
+    "dropdown.foreground": colors.text,
+    "editor.background": colors.background,
+    "editor.foreground": colors.text,
+    "editorCursor.foreground": colors.accent,
+    "editorGroup.border": colors.border,
+    "editorIndentGuide.background1": colors.border,
+    "editorIndentGuide.activeBackground1": colors.accent,
+    "editorLineNumber.foreground": colors.muted,
+    "editorLineNumber.activeForeground": colors.accent,
+    "editor.selectionBackground": colors.accentSoft,
+    "editor.inactiveSelectionBackground": colors.surface,
+    "editorWhitespace.foreground": colors.border,
+    "editorWidget.background": colors.surfaceStrong,
+    "editorWidget.border": colors.border,
+    "editorHoverWidget.background": colors.surfaceStrong,
+    "editorHoverWidget.border": colors.border,
+    "input.background": colors.surfaceStrong,
+    "input.border": colors.border,
+    "input.foreground": colors.text,
+    "input.placeholderForeground": colors.muted,
+    "list.activeSelectionBackground": colors.accentSoft,
+    "list.activeSelectionForeground": colors.text,
+    "list.hoverBackground": colors.surface,
+    "menu.background": colors.surfaceStrong,
+    "menu.foreground": colors.text,
+    "panel.background": colors.background,
+    "panel.border": colors.border,
+    "panelTitle.activeBorder": colors.accent,
+    "panelTitle.activeForeground": colors.text,
+    "panelTitle.inactiveForeground": colors.muted,
+    "sideBar.background": colors.sidebar,
+    "sideBar.foreground": colors.text,
+    "sideBar.border": colors.border,
+    "sideBarSectionHeader.background": colors.surface,
+    "sideBarSectionHeader.foreground": colors.text,
+    "statusBar.background": colors.sidebar,
+    "statusBar.foreground": colors.text,
+    "statusBar.border": colors.border,
+    "tab.activeBackground": colors.background,
+    "tab.activeForeground": colors.text,
+    "tab.activeBorderTop": colors.accent,
+    "tab.inactiveBackground": colors.sidebar,
+    "tab.inactiveForeground": colors.muted,
+    "terminal.background": colors.background,
+    "terminal.foreground": colors.text,
+    "terminalCursor.foreground": colors.accent,
+    "titleBar.activeBackground": colors.sidebar,
+    "titleBar.activeForeground": colors.text,
+    "titleBar.inactiveBackground": colors.surface,
+    "titleBar.inactiveForeground": colors.muted,
+  };
+}
+
+function tokenColors(colors) {
+  return [
+    {
+      name: "Comments",
+      scope: ["comment", "punctuation.definition.comment"],
+      settings: { foreground: colors.muted, fontStyle: "italic" },
+    },
+    {
+      name: "Strings",
+      scope: ["string", "constant.other.symbol"],
+      settings: { foreground: colors.accent },
+    },
+    {
+      name: "Keywords",
+      scope: ["keyword", "storage.type", "storage.modifier"],
+      settings: { foreground: colors.accent, fontStyle: "bold" },
+    },
+    {
+      name: "Constants",
+      scope: ["constant", "constant.numeric", "constant.language"],
+      settings: { foreground: colors.muted },
+    },
+    {
+      name: "Functions and types",
+      scope: ["entity.name.function", "entity.name.type", "support.function", "support.type"],
+      settings: { foreground: colors.text },
+    },
+  ];
+}
+
+export async function createTraeThemeProject({ brief, outputDir }) {
+  const projectDir = resolve(outputDir);
+  const id = safeThemeId(brief.id);
+  const packageName = `cross-agent-theme-${id}`;
+  const extensionId = `cross-agent-theme.${packageName}`;
+  const themeLabel = `Cross Agent · ${brief.displayName}`;
+  const themeDirectory = join(projectDir, "themes");
+  const manifestPath = join(projectDir, "package.json");
+  const themePath = join(themeDirectory, `${id}-color-theme.json`);
+
+  const manifest = {
+    name: packageName,
+    displayName: themeLabel,
+    description: `Declarative color theme generated by cross-agent-theme for ${brief.displayName}.`,
+    version: "1.0.0",
+    publisher: "cross-agent-theme",
+    private: true,
+    license: "UNLICENSED",
+    engines: { vscode: "^1.107.0" },
+    categories: ["Themes"],
+    files: [`themes/${id}-color-theme.json`],
+    extensionKind: ["ui"],
+    contributes: {
+      themes: [
+        {
+          label: themeLabel,
+          uiTheme: brief.mode === "dark" ? "vs-dark" : "vs",
+          path: `./themes/${id}-color-theme.json`,
+        },
+      ],
+    },
+  };
+  const theme = {
+    name: themeLabel,
+    type: brief.mode,
+    semanticHighlighting: true,
+    colors: workbenchColors(brief.colors),
+    tokenColors: tokenColors(brief.colors),
+    semanticTokenColors: {
+      comment: { foreground: brief.colors.muted, italic: true },
+      string: brief.colors.accent,
+      keyword: { foreground: brief.colors.accent, bold: true },
+      number: brief.colors.muted,
+      function: brief.colors.text,
+      type: brief.colors.text,
+      variable: brief.colors.text,
+    },
+  };
+
+  await mkdir(themeDirectory, { recursive: true });
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  await writeFile(themePath, `${JSON.stringify(theme, null, 2)}\n`, "utf8");
+
+  return { projectDir, manifestPath, themePath, extensionId, themeLabel };
+}

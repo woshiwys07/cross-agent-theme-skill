@@ -77,6 +77,8 @@ export function createOperationStore(root, options = {}) {
         providerVersion: input.providerVersion ?? null,
         port: input.port ?? null,
         appPath: input.appPath ? resolve(input.appPath) : null,
+        userDataDir: input.userDataDir ? resolve(input.userDataDir) : null,
+        extensionsDir: input.extensionsDir ? resolve(input.extensionsDir) : null,
         themeFile: input.themeFile ? resolve(input.themeFile) : null,
         themeSha256: null,
         raw: null,
@@ -127,6 +129,15 @@ export function createOperationStore(root, options = {}) {
         themeReference,
         "--json",
       ];
+      if (receipt.provider === "trae-vsix") {
+        if (receipt.appPath) enableArguments.push("--app-path", cmdQuote(receipt.appPath));
+        if (receipt.userDataDir) {
+          enableArguments.push("--user-data-dir", cmdQuote(receipt.userDataDir));
+        }
+        if (receipt.extensionsDir) {
+          enableArguments.push("--extensions-dir", cmdQuote(receipt.extensionsDir));
+        }
+      }
       if (receipt.port) enableArguments.push("--port", String(receipt.port));
 
       const enableCommand = enableArguments.join(" ");

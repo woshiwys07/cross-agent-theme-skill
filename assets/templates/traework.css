@@ -1,0 +1,299 @@
+/* TRAE SOLO target theme for the CodeDrobe traework adapter. */
+:root.codedrobe-host-traework {
+  color-scheme: light !important;
+  --theme-bg: {{background}};
+  --theme-surface: {{surface}};
+  --theme-surface-strong: {{surfaceStrong}};
+  --theme-sidebar: {{sidebar}};
+  --theme-text: {{text}};
+  --theme-muted: {{muted}};
+  --theme-accent: {{accent}};
+  --theme-accent-soft: {{accentSoft}};
+  --theme-border: {{border}};
+  --theme-shadow: {{shadow}};
+}
+
+html.codedrobe-host-traework,
+html.codedrobe-host-traework body,
+html.codedrobe-host-traework #root,
+html.codedrobe-host-traework #solo-lite-root {
+  color: var(--theme-text) !important;
+  background: var(--theme-bg) !important;
+}
+
+html.codedrobe-host-traework :is(.panel-content, .solo-lite-chat-panel-container) {
+  color: var(--theme-text) !important;
+  background-color: var(--theme-bg) !important;
+  background-image:
+    linear-gradient(110deg, color-mix(in srgb, var(--theme-bg) 88%, transparent), color-mix(in srgb, var(--theme-surface) 36%, transparent) 58%, color-mix(in srgb, var(--theme-accent-soft) 28%, transparent)),
+    var(--codedrobe-image-hero, none),
+    var(--codedrobe-image-texture, none) !important;
+  background-position: center, right top, center !important;
+  background-size: cover, min(66vw, 940px) auto, cover !important;
+  background-repeat: no-repeat !important;
+  border-color: color-mix(in srgb, var(--theme-border) 72%, transparent) !important;
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--theme-shadow) 68%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(.initial-chat-panel, .initial-chat-panel-content, .showcase-content-wrapper),
+html.codedrobe-host-traework :is(.solo-lite-layout, .solo-lite-chat-panel-content, .solo-lite-chat-container, .session-panel) {
+  color: var(--theme-text) !important;
+  background: transparent !important;
+}
+
+html.codedrobe-host-traework :is(.task-list-base, .task-list-panel) {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-sidebar) 92%, transparent) !important;
+  border-right: 1px solid color-mix(in srgb, var(--theme-border) 84%, transparent) !important;
+  box-shadow: 10px 0 30px color-mix(in srgb, var(--theme-shadow) 54%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(1.06);
+}
+
+html.codedrobe-host-traework :is(.taskItem, .task-list-new-task-item, .task-list-skills-item) {
+  color: var(--theme-text) !important;
+  border-radius: 10px !important;
+}
+
+html.codedrobe-host-traework :is(.taskItem, .task-list-new-task-item, .task-list-skills-item):hover {
+  background: color-mix(in srgb, var(--theme-accent-soft) 82%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(.taskItemSelected, [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--theme-accent-soft) 96%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--theme-border) !important;
+}
+
+html.codedrobe-host-traework :is(.welcomeTitleWrapper, .task-list-heading-text, .taskText) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .welcomeTitleWrapper :is(div, span, svg) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .soloLiteMenubarActions :is(button, svg) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework :is(.task-list-empty-desc, .chat-input-v2-placeholder) {
+  color: var(--theme-muted) !important;
+}
+
+html.codedrobe-host-traework .showcase-content-wrapper :is(button, [role="button"]),
+html.codedrobe-host-traework .task-panel-entry-buttons :is(button, [role="button"]) {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface) 90%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 82%, transparent) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--theme-shadow) 42%, transparent) !important;
+  backdrop-filter: blur(14px) saturate(1.05);
+}
+
+html.codedrobe-host-traework .showcase-content-wrapper {
+  background: color-mix(in srgb, var(--theme-text) 94%, transparent) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--theme-shadow) 38%, transparent) !important;
+}
+
+html.codedrobe-host-traework .showcase-content-wrapper :is(div, span, svg) {
+  color: var(--theme-surface-strong) !important;
+}
+
+html.codedrobe-host-traework .session-panel-content,
+html.codedrobe-host-traework .virtualized-message-list-view,
+html.codedrobe-host-traework .virtualized-message-list-view__scroller {
+  background: transparent !important;
+}
+
+html.codedrobe-host-traework .turn__agent-message .markdown-renderer {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface) 94%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 70%, transparent) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--theme-shadow) 38%, transparent) !important;
+  padding: 18px 20px !important;
+  backdrop-filter: blur(18px) saturate(1.03);
+}
+
+html.codedrobe-host-traework .markdown-renderer :is(.markdown-p, p, li, h1, h2, h3, h4, h5, h6, blockquote, span, a, strong, em, del) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .markdown-renderer :not(pre) > code {
+  color: var(--theme-text) !important;
+  background: var(--theme-accent-soft) !important;
+  border: 1px solid var(--theme-border) !important;
+  border-radius: 5px !important;
+}
+
+html.codedrobe-host-traework .user-message__text-box {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-accent-soft) 94%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 78%, transparent) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--theme-shadow) 30%, transparent) !important;
+}
+
+html.codedrobe-host-traework .user-message__text-box :is(.user-message-query-text, .user-message__text-content) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .mode-switcher-btn :is(button, span) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .messageInputContainer {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 96%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-border) 92%, transparent) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--theme-shadow) 58%, transparent), inset 0 1px rgba(255, 255, 255, .82) !important;
+  backdrop-filter: blur(18px) saturate(1.04);
+}
+
+html.codedrobe-host-traework .messageInputContainer:focus-within {
+  border-color: var(--theme-accent) !important;
+  box-shadow:
+    0 0 0 2px var(--theme-accent),
+    0 16px 38px color-mix(in srgb, var(--theme-shadow) 66%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(.chat-input-v2-container, .chat-input-v2-input-box-wrapper) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html.codedrobe-host-traework .chat-input-v2-input-box-editable[contenteditable="true"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--theme-text) !important;
+  caret-color: var(--theme-accent) !important;
+}
+
+html.codedrobe-host-traework .chat-input-v2-input-box-editable[contenteditable="true"] .chat-input-v2__paragraph {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .messageInputToolbarIconBtn {
+  color: var(--theme-muted) !important;
+}
+
+html.codedrobe-host-traework .chat-input-v2-send-button {
+  color: var(--theme-surface-strong) !important;
+  background: var(--theme-accent) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 72%, var(--theme-text)) !important;
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--theme-shadow) 54%, transparent) !important;
+}
+
+html.codedrobe-host-traework .markdown-table-outer-wrapper {
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 96%, transparent) !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--theme-shadow) 34%, transparent) !important;
+}
+
+html.codedrobe-host-traework .markdown-table {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 98%, transparent) !important;
+  border-color: var(--theme-border) !important;
+}
+
+html.codedrobe-host-traework :is(.markdown-th, .markdown-td) {
+  color: var(--theme-text) !important;
+  border-color: color-mix(in srgb, var(--theme-border) 76%, transparent) !important;
+}
+
+html.codedrobe-host-traework .markdown-th {
+  background: var(--theme-accent-soft) !important;
+}
+
+html.codedrobe-host-traework .code-block-wrapper {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 98%, transparent) !important;
+  border-color: var(--theme-border) !important;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--theme-shadow) 36%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(.code-block-toolbar, .code-block-content) {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface) 98%, transparent) !important;
+}
+
+html.codedrobe-host-traework .code-block-code,
+html.codedrobe-host-traework .code-block-code * {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .code-block-line-numbers {
+  color: var(--theme-muted) !important;
+}
+
+html.codedrobe-host-traework :is(.menubar-menu-items-holder, .monaco-menu-container, .monaco-menu) {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 98%, transparent) !important;
+  border-color: var(--theme-border) !important;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--theme-shadow) 56%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(1.04);
+}
+
+html.codedrobe-host-traework .action-menu-item {
+  color: var(--theme-text) !important;
+  border-radius: 5px !important;
+}
+
+html.codedrobe-host-traework .action-menu-item:hover {
+  background: var(--theme-accent-soft) !important;
+}
+
+html.codedrobe-host-traework .solo-lite-settings-overlay {
+  background: color-mix(in srgb, var(--theme-text) 32%, transparent) !important;
+  backdrop-filter: blur(8px);
+}
+
+html.codedrobe-host-traework .solo-lite-settings-content {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface-strong) 98%, transparent) !important;
+  border: 1px solid var(--theme-border) !important;
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--theme-shadow) 72%, transparent) !important;
+}
+
+html.codedrobe-host-traework .solo-lite-settings-content :is(div, span, p, label, button, a, input, textarea, svg) {
+  color: var(--theme-text) !important;
+}
+
+html.codedrobe-host-traework .icube-settings-sidebar-container {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-sidebar) 96%, transparent) !important;
+  border-right: 1px solid var(--theme-border) !important;
+}
+
+html.codedrobe-host-traework .icube-settings-content {
+  color: var(--theme-text) !important;
+  background: color-mix(in srgb, var(--theme-surface) 94%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(.icb-setting-item-container, .settings-sidebar-menu-item) {
+  color: var(--theme-text) !important;
+  border-color: color-mix(in srgb, var(--theme-border) 74%, transparent) !important;
+}
+
+html.codedrobe-host-traework :is(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--theme-accent) !important;
+  outline-offset: 2px !important;
+}
+
+html.codedrobe-host-traework * {
+  scrollbar-color: color-mix(in srgb, var(--theme-accent) 42%, transparent) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.codedrobe-host-traework *,
+  html.codedrobe-host-traework *::before,
+  html.codedrobe-host-traework *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
