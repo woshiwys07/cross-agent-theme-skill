@@ -6,13 +6,13 @@
 
 ### 已发布的十套 Theme Pack
 
-下表是当前可发布的规范主题；`preview` 均为相对仓库根目录的预览路径。名称、模式和路径以各包的 `theme.json` 为准。
+下表是发布规格固定的十套规范主题；`preview` 均为相对仓库根目录的预览路径。
 
 | id | 中文名 | mode | preview | 气质 |
 | --- | --- | --- | --- | --- |
-| `sakura-glass` | 樱花琉璃 | `light` | `assets/presets/sakura-glass/preview.webp` | 柔粉、通透、春日轻盈。 |
+| `sakura-glass` | 樱花玻璃 | `light` | `assets/presets/sakura-glass/preview.webp` | 柔粉、通透、春日轻盈。 |
 | `cloud-paper` | 云岚纸境 | `light` | `assets/presets/cloud-paper/preview.webp` | 冷灰纸感、安静、克制。 |
-| `amber-study` | 琉璃书房 | `light` | `assets/presets/amber-study/preview.webp` | 温暖琥珀、沉静、适合阅读。 |
+| `amber-study` | 琥珀书房 | `light` | `assets/presets/amber-study/preview.webp` | 温暖琥珀、沉静、适合阅读。 |
 | `celadon-coast` | 青瓷海岸 | `light` | `assets/presets/celadon-coast/preview.webp` | 青绿海风、清爽、舒展。 |
 | `forest-tea` | 森系茶园 | `light` | `assets/presets/forest-tea/preview.webp` | 植物低饱和、自然、放松。 |
 | `midnight-neon` | 午夜霓虹 | `dark` | `assets/presets/midnight-neon/preview.webp` | 深夜高对比、青紫霓虹、醒目。 |

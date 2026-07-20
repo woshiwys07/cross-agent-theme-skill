@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { listThemePacks, loadThemePack } from "../src/theme-library.mjs";
@@ -22,6 +23,29 @@ function contrastRatio(foreground, background) {
 
 test("lists exactly ten canonical theme packs", async () => {
   assert.deepEqual(await listThemePacks(), ids);
+});
+
+test("keeps canonical registry names aligned with every theme pack", async () => {
+  const canonicalNames = {
+    "sakura-glass": "樱花玻璃",
+    "cloud-paper": "云岚纸境",
+    "amber-study": "琥珀书房",
+    "celadon-coast": "青瓷海岸",
+    "forest-tea": "森系茶园",
+    "midnight-neon": "午夜霓虹",
+    "moon-ink": "月下墨境",
+    "nebula-aurora": "星云极光",
+    "obsidian-gold": "黑曜鎏金",
+    "deep-sea-glow": "深海微光",
+  };
+  const registry = JSON.parse(await readFile(new URL("../registry/themes.json", import.meta.url), "utf8"));
+
+  for (const entry of registry.themes) {
+    const theme = JSON.parse(await readFile(new URL(`../${entry.directory}/theme.json`, import.meta.url), "utf8"));
+    assert.equal(entry.displayName, canonicalNames[entry.id], entry.id);
+    assert.equal(theme.id, entry.id, entry.id);
+    assert.equal(theme.displayName, entry.displayName, entry.id);
+  }
 });
 
 test("resolves Chinese names and validates ThemeBrief", async () => {

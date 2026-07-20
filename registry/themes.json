@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "themes": [
-    {"id":"amber-study","displayName":"\u7409\u7483\u4e66\u623f","aliases":["amber study","\u7409\u7483","\u4e66\u623f"],"directory":"assets/presets/amber-study"},
+    {"id":"amber-study","displayName":"\u7425\u73c0\u4e66\u623f","aliases":["amber study","\u7425\u73c0","\u4e66\u623f"],"directory":"assets/presets/amber-study"},
     {"id":"celadon-coast","displayName":"\u9752\u74f7\u6d77\u5cb8","aliases":["celadon coast","\u9752\u74f7","\u6d77\u5cb8"],"directory":"assets/presets/celadon-coast"},
     {"id":"cloud-paper","displayName":"\u4e91\u5c9a\u7eb8\u5883","aliases":["cloud paper","\u4e91\u5c9a","\u7eb8\u5883"],"directory":"assets/presets/cloud-paper"},
     {"id":"deep-sea-glow","displayName":"\u6df1\u6d77\u5fae\u5149","aliases":["deep sea glow","\u6df1\u6d77","\u5fae\u5149"],"directory":"assets/presets/deep-sea-glow"},
     {"id":"forest-tea","displayName":"\u68ee\u7cfb\u8336\u56ed","aliases":["forest tea","\u68ee\u7cfb","\u8336\u56ed"],"directory":"assets/presets/forest-tea"},
-    {"id":"midnight-neon","displayName":"\u5348\u591c\u9700\u8679","aliases":["midnight neon","\u5348\u591c","\u9700\u8679"],"directory":"assets/presets/midnight-neon"},
+    {"id":"midnight-neon","displayName":"\u5348\u591c\u9713\u8679","aliases":["midnight neon","\u5348\u591c","\u9713\u8679"],"directory":"assets/presets/midnight-neon"},
     {"id":"moon-ink","displayName":"\u6708\u4e0b\u58a8\u5883","aliases":["moon ink","\u6708\u4e0b","\u58a8\u5883"],"directory":"assets/presets/moon-ink"},
     {"id":"nebula-aurora","displayName":"\u661f\u4e91\u6781\u5149","aliases":["nebula aurora","\u661f\u4e91","\u6781\u5149"],"directory":"assets/presets/nebula-aurora"},
-    {"id":"obsidian-gold","displayName":"\u9ed1\u66dc\u9540\u91d1","aliases":["obsidian gold","\u9ed1\u66dc","\u9540\u91d1"],"directory":"assets/presets/obsidian-gold"},
+    {"id":"obsidian-gold","displayName":"\u9ed1\u66dc\u938f\u91d1","aliases":["obsidian gold","\u9ed1\u66dc","\u938f\u91d1"],"directory":"assets/presets/obsidian-gold"},
     {"id":"sakura-glass","displayName":"\u6a31\u82b1\u73bb\u7483","aliases":["sakura glass","\u6a31\u82b1\u73bb\u7483","\u73bb\u7483\u6a31\u82b1"],"directory":"assets/presets/sakura-glass"}
   ]
 }

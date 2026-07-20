@@ -145,9 +145,9 @@ test("ships the license and notice required by the adapted CodeDrobe files", asy
 test("documents all canonical themes and limits CC0 to declared preset assets", async () => {
   const source = await read("references/theme-sources.md");
   for (const [id, name] of [
-    ["sakura-glass", "樱花琉璃"],
+    ["sakura-glass", "樱花玻璃"],
     ["cloud-paper", "云岚纸境"],
-    ["amber-study", "琉璃书房"],
+    ["amber-study", "琥珀书房"],
     ["celadon-coast", "青瓷海岸"],
     ["forest-tea", "森系茶园"],
     ["midnight-neon", "午夜霓虹"],
