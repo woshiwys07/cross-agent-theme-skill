@@ -66,6 +66,17 @@
   "coverage-contract": {
     "schemaVersion": 1,
     "target":{"software":"Example","version":"1.0.0"},
+    "pages":[
+      {"name":"welcome","status":"supported","when":{"any":["[data-home]"]},"required":[{"name":"welcome-page","surface":"home","any":["[data-home]"]}],"recommended":[]},
+      {"name":"conversation","status":"supported","when":{"any":["[data-chat]"]},"required":[{"name":"conversation-page","surface":"conversation","any":["[data-chat]"]}],"recommended":[]},
+      {"name":"long-conversation","status":"supported","when":{"any":["[data-chat]"]},"required":[{"name":"long-conversation-page","surface":"conversation","any":["[data-chat]"]}],"recommended":[]},
+      {"name":"table","status":"supported","when":{"any":["table"]},"required":[{"name":"table-page","surface":"messages","any":["table"]}],"recommended":[]},
+      {"name":"code","status":"supported","when":{"any":["pre"]},"required":[{"name":"code-page","surface":"code-surface","any":["pre"]}],"recommended":[]},
+      {"name":"quote","status":"supported","when":{"any":["blockquote"]},"required":[{"name":"quote-page","surface":"messages","any":["blockquote"]}],"recommended":[]},
+      {"name":"menu","status":"supported","when":{"any":["[role=menu]"]},"required":[{"name":"menu-page","surface":"overlay","any":["[role=menu]"]}],"recommended":[]},
+      {"name":"modal","status":"supported","when":{"any":["[role=dialog]"]},"required":[{"name":"modal-page","surface":"overlay","any":["[role=dialog]"]}],"recommended":[]},
+      {"name":"settings","status":"supported","when":{"any":["[data-settings]"]},"required":[{"name":"settings-page","surface":"settings","any":["[data-settings]"]}],"recommended":[]}
+    ],
     "contexts":[
       {"name":"shell","status":"supported","when":{"any":["#root"]},"required":[{"name":"shell-root","surface":"shell","any":["#root"]}],"recommended":[]},
       {"name":"sidebar","status":"supported","when":{"any":["[data-sidebar]"]},"required":[{"name":"sidebar","surface":"sidebar","any":["[data-sidebar]"]}],"recommended":[]},

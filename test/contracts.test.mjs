@@ -29,6 +29,23 @@ const acceptanceTechnical = [
   ["repeated-restore", "renderer-restored"], ["final-apply", "applied"],
   ["final-verify", "full-matrix"], ["final-active", "theme-active"],
 ];
+const coveragePages = [
+  ["welcome", "home", "[data-home]"],
+  ["conversation", "conversation", "[data-chat]"],
+  ["long-conversation", "conversation", "[data-chat]"],
+  ["table", "messages", "table"],
+  ["code", "code-surface", "pre"],
+  ["quote", "messages", "blockquote"],
+  ["menu", "overlay", "[role=menu]"],
+  ["modal", "overlay", "[role=dialog]"],
+  ["settings", "settings", "[data-settings]"],
+].map(([name, surface, selector]) => ({
+  name,
+  status: "supported",
+  when: { any: [selector] },
+  required: [{ name: `${name}-page`, surface, any: [selector] }],
+  recommended: [],
+}));
 
 function artifact(path, mediaType) {
   return {
@@ -157,6 +174,40 @@ test("requires all canonical coverage contexts or an explicit unsupported bounda
   assert.equal(validateContract("coverage-contract", crossWired).valid, false);
 });
 
+test("requires an independent exact nine-page coverage dimension", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const valid = structuredClone(values["coverage-contract"]);
+  valid.pages = structuredClone(coveragePages);
+  assert.deepEqual(validateContract("coverage-contract", valid), { valid: true, errors: [] });
+
+  const missing = structuredClone(valid);
+  missing.pages.pop();
+  assert.equal(validateContract("coverage-contract", missing).valid, false);
+
+  const duplicate = structuredClone(valid);
+  duplicate.pages[8].name = "welcome";
+  assert.equal(validateContract("coverage-contract", duplicate).valid, false);
+
+  const extra = structuredClone(valid);
+  extra.pages.push({ ...structuredClone(valid.pages[0]), name: "dashboard" });
+  assert.equal(validateContract("coverage-contract", extra).valid, false);
+
+  const surfacesMasqueradingAsPages = structuredClone(valid);
+  surfacesMasqueradingAsPages.pages = structuredClone(valid.contexts);
+  assert.equal(validateContract("coverage-contract", surfacesMasqueradingAsPages).valid, false);
+
+  const emptySupported = structuredClone(valid);
+  emptySupported.pages[0].when.any = [];
+  emptySupported.pages[0].required = [];
+  assert.equal(validateContract("coverage-contract", emptySupported).valid, false);
+
+  const unsupported = structuredClone(valid);
+  unsupported.pages[0] = { name: "welcome", status: "unsupported" };
+  assert.equal(validateContract("coverage-contract", unsupported).valid, false);
+  unsupported.pages[0].boundary = "The host exposes no welcome page.";
+  assert.equal(validateContract("coverage-contract", unsupported).valid, true);
+});
+
 test("binds research selection and paint-stack coverage to explicit evidence", async () => {
   const values = JSON.parse(await readFile(fixtures, "utf8"));
 
@@ -219,6 +270,37 @@ test("requires typed unique hashed evidence and the full contrast page matrix", 
     item.sha256 = "b".repeat(64);
   }
   assert.equal(validateContract("acceptance-report", sameReceipt).valid, false);
+
+  const sharedAcrossFiveGroups = structuredClone(active);
+  const shared = artifact("shared-artifact.bin");
+  sharedAcrossFiveGroups.results.technical[0].evidence = structuredClone(shared);
+  sharedAcrossFiveGroups.results.visual[0].screenshot = { ...structuredClone(shared), mediaType: "image/png" };
+  sharedAcrossFiveGroups.results.interaction[0].evidence = structuredClone(shared);
+  sharedAcrossFiveGroups.results.contrast[0].evidence = structuredClone(shared);
+  sharedAcrossFiveGroups.receipts.apply = structuredClone(shared);
+  assert.equal(validateContract("acceptance-report", sharedAcrossFiveGroups).valid, false);
+
+  const sameHashDifferentPath = structuredClone(active);
+  sameHashDifferentPath.results.technical[0].evidence = {
+    path: "technical-a.json", sha256: "c".repeat(64),
+  };
+  sameHashDifferentPath.results.visual[0].screenshot = {
+    path: "visual-b.png", sha256: "c".repeat(64), mediaType: "image/png",
+  };
+  const sameHashResult = validateContract("acceptance-report", sameHashDifferentPath);
+  assert.equal(sameHashResult.valid, false);
+  assert.ok(sameHashResult.errors.some((error) => error.path === "$.results.visual[0].sha256"));
+
+  const samePathDifferentHash = structuredClone(active);
+  samePathDifferentHash.results.technical[0].evidence = {
+    path: "shared-path.bin", sha256: "d".repeat(64),
+  };
+  samePathDifferentHash.results.visual[0].screenshot = {
+    path: "shared-path.bin", sha256: "e".repeat(64), mediaType: "image/png",
+  };
+  const samePathResult = validateContract("acceptance-report", samePathDifferentHash);
+  assert.equal(samePathResult.valid, false);
+  assert.ok(samePathResult.errors.some((error) => error.path === "$.results.visual[0].path"));
 
   const missingContrast = structuredClone(active);
   missingContrast.results.contrast = missingContrast.results.contrast.filter((item) => !(

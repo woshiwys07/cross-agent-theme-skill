@@ -29,7 +29,7 @@
 
 ## 参考图再生成
 
-`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入最终资产；保留原图在本地，避免把低对比度、版权内容或隐私内容机械复制到阅读区。最终 hero 与参考图解析为同一文件时必须拒绝。
+`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。任何复制或主题 generator 调用前，CLI 会把全部最终资产放入统一列表，与参考图逐项执行 realpath、可用时的 dev/ino 文件身份和流式 SHA-256 内容校验。最终资产若是参考图的同路径、symlink、hardlink 或逐字节相同副本，均以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝；参考路径不会传给 generator。
 
 ## 原图直用门禁
 

@@ -28,6 +28,10 @@ const CANONICAL_SURFACES = [
   "shell", "sidebar", "workspace", "home", "conversation", "messages", "composer",
   "editor", "code-surface", "overlay", "settings",
 ];
+const CANONICAL_PAGES = [
+  "welcome", "conversation", "long-conversation", "table", "code", "quote", "menu",
+  "modal", "settings",
+];
 
 function semanticIssue(code, path, message) {
   return { code, path, message };
@@ -202,6 +206,27 @@ function validateCoverageContractSemantics(value) {
           ));
         }
       });
+    }
+  });
+  const pages = Array.isArray(value?.pages) ? value.pages : [];
+  const pageNames = pages.map((page) => page?.name);
+  if (pageNames.length !== new Set(pageNames).size || !sameMembers(pageNames, CANONICAL_PAGES)) {
+    errors.push(semanticIssue(
+      "COVERAGE_PAGES_INCOMPLETE", "$.pages",
+      "CoverageContract 必须逐一且仅覆盖 9 个 canonical pages，不能用 structural surfaces 代替。",
+    ));
+  }
+  pages.forEach((page, pageIndex) => {
+    for (const key of ["required", "recommended"]) {
+      const requirements = Array.isArray(page?.[key]) ? page[key] : [];
+      const requirementNames = requirements.map((item) => item?.name);
+      if (requirementNames.length !== new Set(requirementNames).size) {
+        errors.push(semanticIssue(
+          "COVERAGE_REQUIREMENT_DUPLICATE",
+          `$.pages[${pageIndex}].${key}`,
+          `${key} 中的语义 name 必须唯一。`,
+        ));
+      }
     }
   });
   return errors;

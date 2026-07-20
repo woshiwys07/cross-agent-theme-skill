@@ -28,7 +28,7 @@
 
 每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。每个阶段、每个 canonical page 都必须分别记录 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1），所以两个阶段合计 54 个唯一对比度结果。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
 
-证据不是裸路径：visual screenshot 使用 `{path, sha256, mediaType}`，其他证据与 receipt 使用 `{path, sha256}`。同一结果组内的 path 和 sha256 必须各自唯一，不能重复引用一个文件或散列来填满矩阵。
+证据不是裸路径：visual screenshot 使用 `{path, sha256, mediaType}`，其他证据与 receipt 使用 `{path, sha256}`。整份 AcceptanceReport 共享一个全局 path/hash 索引，technical、visual、interaction、contrast 和 receipts 之间也不得重复；坚持一证据一 artifact，不能用同一文件、同一内容副本或不同声明重复填满矩阵。本版本不建立采集关联抽象；确需表达关联时应先升级合同，而不是复用 artifact。
 
 直接使用 raw JSON Schema/Ajv 只验证结构，不是完整语义入口；仓库内必须调用 `validateContract("acceptance-report", value)` 或 CLI，使语义键唯一性、跨阶段矩阵、attempt 成对顺序和终态一致性同时生效。`buildAcceptanceReport()` 复用同一语义校验，不能另写一套较宽松规则。
 

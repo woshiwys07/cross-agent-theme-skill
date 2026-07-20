@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
 
 import {
@@ -65,16 +66,118 @@ test("does not resolve hidden legacy ids as canonical packs", async () => {
   await assert.rejects(() => loadThemePack("sakura"), (error) => error.code === "THEME_PACK_NOT_FOUND");
 });
 
-test("rejects canonical asset paths that escape their trusted pack root", () => {
+test("rejects canonical asset paths that escape their trusted pack root", async () => {
   const root = resolve("assets", "presets", "sakura-glass");
-  assert.throws(
-    () => resolveTrustedThemeAsset(root, "../cloud-paper/hero.png"),
+  await assert.rejects(
+    async () => resolveTrustedThemeAsset(root, "../cloud-paper/hero.png"),
     (error) => error?.code === "THEME_PACK_ASSET_OUTSIDE_ROOT",
   );
-  assert.throws(
-    () => resolveTrustedThemeAsset(root, root),
+  await assert.rejects(
+    async () => resolveTrustedThemeAsset(root, root),
     (error) => error?.code === "THEME_PACK_ASSET_OUTSIDE_ROOT",
   );
+});
+
+test("resolves a real canonical pack asset only after filesystem validation", async () => {
+  const packRoot = resolve("assets", "presets", "sakura-glass");
+  assert.equal(
+    await resolveTrustedThemeAsset(packRoot, "hero.png"),
+    resolve(packRoot, "hero.png"),
+  );
+});
+
+test("rejects a junction inside a pack that redirects to an external secret", async (context) => {
+  const packRoot = await mkdtemp(join(resolve("assets", "presets"), ".theme-pack-test-"));
+  const outside = await mkdtemp(join(tmpdir(), "theme-pack-outside-"));
+  try {
+    const redirected = join(packRoot, "redirected");
+    const secret = join(outside, "secret.png");
+    await writeFile(secret, "external secret");
+    try {
+      await symlink(outside, redirected, process.platform === "win32" ? "junction" : "dir");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes(error?.code)) {
+        context.skip(`junction unavailable: ${error.code}`);
+        return;
+      }
+      throw error;
+    }
+    await assert.rejects(
+      async () => resolveTrustedThemeAsset(packRoot, "redirected/secret.png"),
+      (error) => error?.code === "THEME_PACK_ASSET_REPARSE",
+    );
+    assert.equal(await readFile(secret, "utf8"), "external secret");
+  } finally {
+    await rm(packRoot, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("rejects a pack root that is itself a junction or symlink", async (context) => {
+  const holder = await mkdtemp(join(resolve("assets", "presets"), ".theme-pack-test-"));
+  const outsidePack = await mkdtemp(join(tmpdir(), "theme-pack-outside-"));
+  try {
+    const packRoot = join(holder, "pack");
+    await writeFile(join(outsidePack, "hero.png"), "external secret");
+    try {
+      await symlink(outsidePack, packRoot, process.platform === "win32" ? "junction" : "dir");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes(error?.code)) {
+        context.skip(`pack reparse unavailable: ${error.code}`);
+        return;
+      }
+      throw error;
+    }
+    await assert.rejects(
+      async () => resolveTrustedThemeAsset(packRoot, "hero.png"),
+      (error) => error?.code === "THEME_PACK_DIRECTORY_INVALID",
+    );
+  } finally {
+    await rm(holder, { recursive: true, force: true });
+    await rm(outsidePack, { recursive: true, force: true });
+  }
+});
+
+test("rejects a final symlink that targets an external file when supported", async (context) => {
+  const packRoot = await mkdtemp(join(resolve("assets", "presets"), ".theme-pack-test-"));
+  const outside = await mkdtemp(join(tmpdir(), "theme-pack-outside-"));
+  try {
+    const secret = join(outside, "secret.png");
+    const linked = join(packRoot, "hero.png");
+    await writeFile(secret, "external secret");
+    try {
+      await symlink(secret, linked, "file");
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOSYS"].includes(error?.code)) {
+        context.skip(`symlink unavailable: ${error.code}`);
+        return;
+      }
+      throw error;
+    }
+    await assert.rejects(
+      async () => resolveTrustedThemeAsset(packRoot, "hero.png"),
+      (error) => error?.code === "THEME_PACK_ASSET_REPARSE",
+    );
+    assert.equal(await readFile(secret, "utf8"), "external secret");
+  } finally {
+    await rm(packRoot, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("rejects a missing final asset and a directory with stable errors", async () => {
+  const packRoot = await mkdtemp(join(resolve("assets", "presets"), ".theme-pack-test-"));
+  try {
+    await mkdir(join(packRoot, "directory.png"));
+    for (const asset of ["missing.png", "directory.png"]) {
+      await assert.rejects(
+        async () => resolveTrustedThemeAsset(packRoot, asset),
+        (error) => error?.code === "THEME_PACK_ASSET_INVALID",
+      );
+    }
+  } finally {
+    await rm(packRoot, { recursive: true, force: true });
+  }
 });
 
 test("ships five light and five dark accessible theme briefs", async () => {

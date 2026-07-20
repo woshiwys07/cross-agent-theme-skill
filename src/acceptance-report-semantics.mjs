@@ -268,42 +268,45 @@ function validateReceipts(report, expected, errors) {
 }
 
 function validateArtifactUniqueness(report, errors) {
-  const groups = [];
+  const artifacts = [];
   for (const kind of Object.keys(RESULT_KEYS)) {
     const items = report?.results?.[kind];
     if (!Array.isArray(items)) continue;
-    groups.push({
-      path: `$.results.${kind}`,
-      artifacts: items.map((item) => kind === "visual" ? item?.screenshot : item?.evidence),
-    });
+    items.forEach((item, index) => artifacts.push({
+      location: `$.results.${kind}[${index}]`,
+      value: kind === "visual" ? item?.screenshot : item?.evidence,
+    }));
   }
   if (report?.receipts && typeof report.receipts === "object" && !Array.isArray(report.receipts)) {
-    groups.push({ path: "$.receipts", artifacts: Object.values(report.receipts) });
+    Object.entries(report.receipts).forEach(([key, value]) => artifacts.push({
+      location: `$.receipts.${key}`,
+      value,
+    }));
   }
-  for (const group of groups) {
-    const paths = new Set();
-    const hashes = new Set();
-    group.artifacts.forEach((artifact, index) => {
-      if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) return;
-      if (isNonblank(artifact.path)) {
-        if (paths.has(artifact.path)) {
-          errors.push(issue(
-            "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${group.path}[${index}].path`,
-            "每个语义证据必须使用独立 artifact path。",
-          ));
-        }
-        paths.add(artifact.path);
+  const paths = new Set();
+  const hashes = new Set();
+  for (const artifact of artifacts) {
+    if (!artifact.value || typeof artifact.value !== "object" || Array.isArray(artifact.value)) {
+      continue;
+    }
+    if (isNonblank(artifact.value.path)) {
+      if (paths.has(artifact.value.path)) {
+        errors.push(issue(
+          "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${artifact.location}.path`,
+          "整份 AcceptanceReport 中每个证据和 receipt 必须使用独立 artifact path。",
+        ));
       }
-      if (/^[0-9a-f]{64}$/.test(artifact.sha256 ?? "")) {
-        if (hashes.has(artifact.sha256)) {
-          errors.push(issue(
-            "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${group.path}[${index}].sha256`,
-            "每个语义证据必须使用独立 SHA-256 声明。",
-          ));
-        }
-        hashes.add(artifact.sha256);
+      paths.add(artifact.value.path);
+    }
+    if (/^[0-9a-f]{64}$/.test(artifact.value.sha256 ?? "")) {
+      if (hashes.has(artifact.value.sha256)) {
+        errors.push(issue(
+          "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${artifact.location}.sha256`,
+          "整份 AcceptanceReport 中每个证据和 receipt 必须使用独立 SHA-256 声明。",
+        ));
       }
-    });
+      hashes.add(artifact.value.sha256);
+    }
   }
 }
 

@@ -12,6 +12,12 @@ hero/texture 只归属底层画布，不能覆盖消息、代码或输入阅读�
 
 messages、表格、代码、引用和输入框必须各有独立阅读面。
 
+## Coverage 双维度
+
+CoverageContract 同时保留两个不能互相替代的维度：11 个 structural surfaces/contexts 描述绘制结构，9 个 canonical pages 描述真实验收页面。structural surfaces/contexts 固定为 `shell`、`sidebar`、`workspace`、`home`、`conversation`、`messages`、`composer`、`editor`、`code-surface`、`overlay`、`settings`；canonical pages 固定为 `welcome`、`conversation`、`long-conversation`、`table`、`code`、`quote`、`menu`、`modal`、`settings`。
+
+每个 supported page 都要有自己的非空 `when` 和 `required`，并通过 requirement 明确引用它依赖的 structural surface；unsupported page 必须记录非空 `boundary`。不能用 surfaces 冒充 pages，也不能因某个 surface 已找到就宣称其上所有页面已覆盖。
+
 ## composer-editor 分工
 
 composer 外壳独占边框、阴影和焦点环；内部 editor 保持透明、无边框、无 outline。

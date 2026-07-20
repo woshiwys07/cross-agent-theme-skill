@@ -7,6 +7,7 @@ import { ThemeSkillError } from "./errors.mjs";
 import { createCodeDrobeProvider } from "./providers/codedrobe.mjs";
 import { createTraeVsixProvider } from "./providers/trae-vsix.mjs";
 import { createOperationStore } from "./receipts.mjs";
+import { assertDistinctReferenceAssets } from "./reference-assets.mjs";
 import { loadRegistry, resolveSoftware } from "./registry.mjs";
 import {
   createThemeBrief,
@@ -100,6 +101,7 @@ const DEFAULT_DEPENDENCIES = {
   createTraeThemeProject,
   createTraeWorkThemeProject,
   createOperationStore,
+  assertDistinctReferenceAssets,
   provider: codedrobeProvider,
   providers: {
     codedrobe: codedrobeProvider,
@@ -124,11 +126,6 @@ function numericFlag(flags, name) {
     throw new ThemeSkillError("CLI_FLAG_INVALID", `--${name} 必须是正整数。`);
   }
   return value;
-}
-
-function localPathKey(filename) {
-  const absolute = resolve(filename);
-  return process.platform === "win32" ? absolute.toLocaleLowerCase() : absolute;
 }
 
 async function resolveTarget(dependencies, softwareQuery, preferredProviderId = null) {
@@ -176,6 +173,13 @@ function themeInput(flags) {
     "THEME_SOURCE_REQUIRED",
     "prepare 必须提供 --preset、--description 或 --image 中的一种。",
   );
+}
+
+function briefWithoutReferencePath(brief) {
+  if (brief?.source?.type !== "image") return brief;
+  const source = { ...brief.source };
+  delete source.imagePath;
+  return { ...brief, source };
 }
 
 export async function runCli(argv, suppliedDependencies = {}) {
@@ -246,13 +250,15 @@ export async function runCli(argv, suppliedDependencies = {}) {
             "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
           );
         }
-        if (referenceImage && localPathKey(heroImage) === localPathKey(referenceImage)) {
-          throw new ThemeSkillError(
-            "REFERENCE_IMAGE_DIRECT_USE_UNSUPPORTED",
-            "本版本不支持把参考原图直接作为最终 hero。",
-          );
-        }
+        await dependencies.assertDistinctReferenceAssets({
+          referencePath: referenceImage,
+          finalAssets: [
+            { role: "hero", path: heroImage },
+            { role: "texture", path: textureImage },
+          ],
+        });
       }
+      const generatorBrief = briefWithoutReferencePath(brief);
       const outputDirectory = resolve(
         flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
       );
@@ -261,7 +267,7 @@ export async function runCli(argv, suppliedDependencies = {}) {
       let prepared;
       if (provider.id === "codedrobe" && appId === "workbuddy") {
         project = await dependencies.createWorkBuddyThemeProject({
-          brief,
+          brief: generatorBrief,
           outputDir: outputDirectory,
           heroImage,
           textureImage,
@@ -274,7 +280,7 @@ export async function runCli(argv, suppliedDependencies = {}) {
         });
       } else if (provider.id === "codedrobe" && appId === "traework") {
         project = await dependencies.createTraeWorkThemeProject({
-          brief,
+          brief: generatorBrief,
           outputDir: outputDirectory,
           heroImage,
           textureImage,
@@ -287,7 +293,7 @@ export async function runCli(argv, suppliedDependencies = {}) {
         });
       } else if (provider.id === "trae-vsix" && appId === "trae-solo-cn") {
         project = await dependencies.createTraeThemeProject({
-          brief,
+          brief: generatorBrief,
           outputDir: outputDirectory,
         });
         themeFile = join(outputDirectory, `${brief.id}.vsix`);

@@ -106,6 +106,20 @@ test("documents the full visual interaction restore and delivery matrix", async 
   }
 });
 
+test("documents structural surfaces and canonical pages as separate coverage dimensions", async () => {
+  const paintStack = await read("references/paint-stack.md");
+  const verification = await read("references/verification.md");
+  assert.match(paintStack, /11 个 structural surfaces\/contexts/);
+  assert.match(paintStack, /9 个 canonical pages/);
+  assert.match(paintStack, /不能用 surfaces 冒充 pages/);
+  for (const page of [
+    "welcome", "conversation", "long-conversation", "table", "code", "quote",
+    "menu", "modal", "settings",
+  ]) {
+    assert.match(verification, new RegExp(`\\b${page}\\b`));
+  }
+});
+
 test("treats protocol traces as immutable execution history", async () => {
   const troubleshooting = await read("references/troubleshooting.md");
   assert.match(troubleshooting, /历史 trace.*不可改写/);
@@ -126,6 +140,8 @@ test("publishes canonical acceptance keys and evidence trust boundaries", async 
   assert.match(verification, /不能把 contract pass 当成外部事实完成/);
   assert.match(verification, /raw JSON Schema[\s\S]*只验证结构/);
   assert.match(verification, /validateContract[\s\S]*CLI/);
+  assert.match(verification, /整份 AcceptanceReport[\s\S]*一证据一 artifact/);
+  assert.match(verification, /本版本不建立采集关联抽象/);
 
   const schema = JSON.parse(await read("contracts/acceptance-report.schema.json"));
   assert.match(schema.$comment, /structure only/);
@@ -147,6 +163,10 @@ test("provides copy-ready prompts for adding themes and target software", async 
   }
   assert.match(workflow, /autonomous-workflow\.md/);
   assert.match(workflow, /verification\.md/);
+  const themeSources = await read("references/theme-sources.md");
+  assert.match(themeSources, /hero[\s\S]*texture[\s\S]*realpath[\s\S]*dev\/ino[\s\S]*SHA-256/);
+  assert.match(themeSources, /symlink[\s\S]*hardlink[\s\S]*逐字节相同副本/);
+  assert.match(themeSources, /REFERENCE_ASSET_REUSE_FORBIDDEN/);
 });
 
 test("keeps public source separate from local runtime evidence", async () => {
