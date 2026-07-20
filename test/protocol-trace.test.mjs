@@ -186,3 +186,21 @@ test("locks the trace after its first terminal event", () => {
   assert.ok(errorCodes(result).includes("EVENT_AFTER_TERMINAL"));
   assert.ok(errorCodes(result).includes("MULTIPLE_TERMINALS"));
 });
+
+test("does not allow approval to be granted again after revocation", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", "approval-revoked", "approval-granted",
+    { type: "qualification-applied", attempt: 1 },
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("APPROVAL_REGRANT_FORBIDDEN"));
+  assert.ok(errorCodes(result).includes("MUTATION_BEFORE_APPROVAL"));
+});
+
+test("does not allow blocked-before-mutation after a mutation occurred", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 }, "blocked-before-mutation",
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("BLOCKED_AFTER_MUTATION"));
+});

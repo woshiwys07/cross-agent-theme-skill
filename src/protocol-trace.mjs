@@ -19,6 +19,8 @@ export function validateProtocolTrace(trace) {
 
   const errors = [];
   let approved = false;
+  let approvalRevoked = false;
+  let mutationOccurred = false;
   let attempts = 0;
   let currentRound = null;
   let restorePending = false;
@@ -56,9 +58,24 @@ export function validateProtocolTrace(trace) {
       return;
     }
 
-    if (type === "approval-granted") approved = true;
-    if (type === "approval-revoked") approved = false;
+    if (approvalRevoked && type !== "blocked-before-mutation") {
+      if (type === "approval-granted") {
+        errors.push(error("APPROVAL_REGRANT_FORBIDDEN", index, "撤销的授权不能重新授予。"));
+      }
+      if (MUTATIONS.has(type)) {
+        errors.push(error("MUTATION_BEFORE_APPROVAL", index, "授权撤销后禁止修改。"));
+      }
+      errors.push(error("EVENT_AFTER_APPROVAL_REVOKED", index, "撤权后只能无修改地阻断收束。"));
+      return;
+    }
 
+    if (type === "approval-granted") approved = true;
+    if (type === "approval-revoked") {
+      approved = false;
+      approvalRevoked = true;
+    }
+
+    if (MUTATIONS.has(type)) mutationOccurred = true;
     if (MUTATIONS.has(type) && !approved) {
       errors.push(error("MUTATION_BEFORE_APPROVAL", index, "修改发生在授权之前。"));
     }
@@ -189,7 +206,11 @@ export function validateProtocolTrace(trace) {
 
     if (type === "blocked-before-mutation") {
       terminalSeen = true;
-      terminal = "blocked-before-mutation";
+      if (mutationOccurred) {
+        errors.push(error("BLOCKED_AFTER_MUTATION", index, "发生修改后不能声明修改前阻断。"));
+      } else {
+        terminal = "blocked-before-mutation";
+      }
     }
   });
 
