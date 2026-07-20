@@ -63,6 +63,16 @@ if (!scenarioFile || !traceFile) {
     const scenario = await readJson(scenarioFile, "SCENARIO");
     const trace = await readJson(traceFile, "TRACE");
     assertScenario(scenario);
+    const scenarioResult = validateProtocolTrace(scenario.trace);
+    if (
+      scenarioResult.valid !== scenario.expected.valid ||
+      scenarioResult.terminal !== scenario.expected.finalStatus
+    ) {
+      throw failure(
+        "SCENARIO_EXPECTATION_MISMATCH",
+        "scenario.expected 与 scenario.trace 的验证结果不一致。",
+      );
+    }
     assertBareTrace(trace);
 
     const result = validateProtocolTrace(trace);

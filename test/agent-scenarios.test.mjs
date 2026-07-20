@@ -115,6 +115,26 @@ test("accepts a valid bare trace and requires the exact terminal", async () => {
   }
 });
 
+test("rejects an expected-only scenario tamper before checking execution evidence", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "agent-scenario-tamper-"));
+  try {
+    const closedCanvas = JSON.parse(await readFile(new URL("closed-canvas.json", root), "utf8"));
+    const registeredPreset = JSON.parse(await readFile(new URL("registered-preset.json", root), "utf8"));
+    closedCanvas.expected = { valid: true, finalStatus: "passed-and-active" };
+
+    const scenarioFile = join(temporary, "tampered-scenario.json");
+    const traceFile = join(temporary, "trace.json");
+    await writeFile(scenarioFile, `${JSON.stringify(closedCanvas)}\n`, "utf8");
+    await writeFile(traceFile, `${JSON.stringify(registeredPreset.trace)}\n`, "utf8");
+
+    const result = await runCli(scenarioFile, traceFile);
+    assert.equal(result.code, 2);
+    assert.equal(JSON.parse(result.stderr).error.code, "SCENARIO_EXPECTATION_MISMATCH");
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
+
 test("never reports an expected-invalid scenario as successful execution evidence", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "agent-trace-invalid-"));
   try {
