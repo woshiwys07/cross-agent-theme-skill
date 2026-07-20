@@ -61,16 +61,28 @@ test("routes protocol states to fixed references and keeps their document contra
   }
 });
 
-test("documents the complete reversible workflow and continuation path", async () => {
+test("defines tutorial-first autonomous behavior without promising universal injection", async () => {
   const skill = await read("SKILL.md");
+  for (const state of [
+    "UNDERSTAND", "CAPABILITY_CHECK", "THEME_SOURCE", "TARGET_DISCOVERY",
+    "PROVIDER_RESEARCH", "PAINT_STACK", "CONTRACT_BUILD", "PREPARE", "INSPECT",
+    "APPROVAL", "QUALIFY_APPLY", "VERIFY", "RESTORE", "REPEATED_RESTORE",
+    "FINAL_APPLY", "FINAL_VERIFY", "DELIVER_ACTIVE",
+  ]) assert.match(skill, new RegExp(state));
+  assert.match(skill, /最多三轮/);
+  assert.match(skill, /不得自动发送消息/);
+  assert.match(skill, /research-required/);
+  assert.doesNotMatch(skill, /任何软件.*都能|万能注入器/);
+});
 
-  for (const command of ["discover", "prepare", "inspect", "apply", "verify", "restore"]) {
-    assert.match(skill, new RegExp(`theme\\.mjs ${command}`));
-  }
-  assert.match(skill, /enable\.cmd/);
-  assert.match(skill, /restore\.cmd/);
-  assert.match(skill, /references\/continuation\.md/);
-  assert.match(skill, /save unsent drafts/i);
+test("keeps the workflow tutorial in references instead of the protocol entry", async () => {
+  const skill = await read("SKILL.md");
+  const workflow = await read("references/autonomous-workflow.md");
+  const continuation = await read("references/continuation.md");
+
+  assert.match(workflow, /状态机/);
+  assert.match(continuation, /copy-ready|继续/i);
+  assert.doesNotMatch(skill, /theme\.mjs/);
 });
 
 test("provides copy-ready prompts for adding themes and target software", async () => {
@@ -99,12 +111,11 @@ test("records the verified WorkBuddy version without promoting CDP beyond experi
   assert.deepEqual(workbuddy.verifiedVersions, ["5.2.6"]);
 });
 
-test("documents the version-bound CodeDrobe traework closed loop", async () => {
-  const skill = await read("SKILL.md");
+test("keeps the version-bound CodeDrobe traework closed loop in case evidence", async () => {
+  const caseEvidence = await read("references/case-traework.md");
   const reference = await read("references/traework-provider.md");
 
-  assert.match(skill, /references\/traework-provider\.md/);
-  assert.match(skill, /TRAE SOLO CN `0\.1\.36`/);
+  assert.match(caseEvidence, /TRAE SOLO CN `0\.1\.36`/);
   assert.match(reference, /CodeDrobe `0\.6\.1`/);
   assert.match(reference, /provider app id: `traework`/i);
   assert.match(reference, /Windows 11 25H2, build `26200\.8655`/);
@@ -117,7 +128,7 @@ test("keeps Agent metadata platform-neutral", async () => {
 
   assert.match(metadata, /\$cross-agent-theme/);
   assert.doesNotMatch(metadata, /reversible WorkBuddy theme/i);
-  assert.match(metadata, /target software/i);
+  assert.match(metadata, /目标软件/);
 });
 
 test("ships the license and notice required by the adapted CodeDrobe files", async () => {

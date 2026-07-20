@@ -5,63 +5,33 @@ description: Use when a user asks any AI Agent to create, apply, verify, replace
 
 # Cross-Agent Theme
 
-Run the same `scripts/theme.mjs` CLI from Codex, Trae, Claude Code, WorkBuddy, OpenClaw, or another Agent that can read files and execute Node.js. Keep host-specific instructions outside the theme runtime.
+把主题视觉跨软件复用，把 DOM 或控件映射按目标软件单独研究。你是协议执行者；CLI 和 Provider 是可选工具，不是完成定义。
 
-## Complete workflow
+## Minimum host capabilities
 
-1. Confirm target software, operating system, exact version, and theme source.
-2. Check that the Agent can read local files, run Node.js, request approval, and inspect screenshots or ask the user to inspect them.
-3. Discover before mutation:
+确认本地文件读写、Node 或系统命令、网络研究、截图、窗口交互和用户审批均可用。缺少阻塞能力时输出 `blocked-before-mutation`。
 
-   `node scripts/theme.mjs discover --software <name> --json`
+## Required state machine
 
-4. Prepare exactly one source path:
+`UNDERSTAND -> CAPABILITY_CHECK -> THEME_SOURCE -> TARGET_DISCOVERY -> PROVIDER_RESEARCH -> PAINT_STACK -> CONTRACT_BUILD -> PREPARE -> INSPECT -> APPROVAL -> QUALIFY_APPLY -> VERIFY -> RESTORE -> REPEATED_RESTORE -> FINAL_APPLY -> FINAL_VERIFY -> DELIVER_ACTIVE`
 
-```text
-node scripts/theme.mjs prepare --software workbuddy --preset sakura --output <absolute-dir> --json
-node scripts/theme.mjs prepare --software workbuddy --description "柔和的樱花主题" --output <absolute-dir> --json
-node scripts/theme.mjs prepare --software workbuddy --image <absolute-image> --description "可选补充" --output <absolute-dir> --json
-```
+先读 `references/autonomous-workflow.md`。按来源再读 `references/theme-sources.md`；未知目标读 `references/target-research.md` 和 `references/paint-stack.md`；应用前读 `references/safety.md`；验收读 `references/verification.md`；失败读 `references/troubleshooting.md`。
 
-5. Inspect without changing the application:
+## Hard gates
 
-   `node scripts/theme.mjs inspect --software workbuddy --theme <absolute-theme> --json`
+- 只读研究、主题准备和 inspect 可以先做；第一次修改、重启或结束进程前必须获得明确授权。
+- 未验证目标获批后最多三轮，每轮失败必须先恢复并证明原版，再只修一个根因。
+- 不得修改安装目录、`app.asar`、用户数据库、安全机制或创建试图绕过目标差异的通用注入机制。
+- 不得使用 `nth-child`、构建哈希类、中文文本选择器或脆弱深层子链。
+- 不得自动发送消息或触发外部操作；输入测试文字后必须清空。
+- 恢复失败立即停止。封闭 Shadow DOM、Canvas 或原生界面没有可靠入口时保持 `research-required`。
 
-6. Explain permissions, version coupling, restart risk, backup, and rollback. Read [safety.md](references/safety.md).
-7. Apply and verify:
+## Completion
 
-```text
-node scripts/theme.mjs apply --software workbuddy --theme <absolute-theme> --json
-node scripts/theme.mjs verify --software workbuddy --theme <absolute-theme> --json
-```
+资格阶段必须完成 apply、全矩阵 verify、restore、原版验证和 repeated restore。之后才允许 final apply 和 final verify，并默认保持主题启用。
 
-8. Return the receipt plus generated `enable.cmd` and `restore.cmd`. Verify the welcome page, ordinary conversation page, sidebar, composer, input focus, text contrast, and horizontal overflow.
-9. Restore and verify the original state:
+最终只允许 `passed-and-active`、`restored-after-failure`、`blocked-before-mutation`。输出符合 `contracts/acceptance-report.schema.json` 的 AcceptanceReport。
 
-   `node scripts/theme.mjs restore --receipt <absolute-receipt> --json`
+## Existing evidence
 
-10. Run the same restore command again. A repeated restore must be harmless before calling the loop complete.
-
-## Safety gates
-
-- Create the pending receipt and recovery entry before mutation.
-- Never add `--restart-existing` without explicit approval. Tell the user to save unsent drafts before approving a restart, then also pass `--approve-restart`.
-- Treat `renderer.restored=false`, missing style removal, broken input/navigation, or unreadable text as failure even if the command exits normally.
-- Do not modify `app.asar`, installation directories, user databases, or remote resources.
-- Stop adding page-specific selector patches. Mark an unstable route `Experimental Failed`.
-
-Read [codedrobe-provider.md](references/codedrobe-provider.md) for the verified WorkBuddy path. For an unregistered target, complete the official-interface, mature-project, and feasibility/rollback research in [workflow.md](references/workflow.md); do not invent support.
-
-TRAE SOLO CN `0.1.36` on the verified Windows build has a version-bound `experimental` CodeDrobe path; read [traework-provider.md](references/traework-provider.md) before using it. The separate isolated native VSIX experiment did not complete its loop and remains inactive; read [trae-vsix-provider.md](references/trae-vsix-provider.md) only when researching that legacy path.
-
-## Continue in a new conversation
-
-Read [continuation.md](references/continuation.md) for copy-ready prompts that add a built-in theme or research a new target without changing the verified WorkBuddy path.
-
-## Compatibility verdicts
-
-Keep these separate:
-
-- Skill discovery: the host read `SKILL.md`.
-- Execution compatibility: the host ran the shared CLI.
-- Closed-loop compatibility: visible application, interaction checks, restore, and repeated restore all passed.
+只在版本精确匹配时参考 `references/case-workbuddy.md`、`references/case-traework.md` 和 `references/case-trae-vsix-failed.md`。案例不是其他软件或版本的成功证明。
