@@ -69,6 +69,108 @@ function testDependencies() {
   };
 }
 
+function traeTestDependencies() {
+  const dependencies = testDependencies();
+  const calls = [];
+  const restoreState = {
+    appId: "trae-solo-cn",
+    appPath: "C:\\Trae\\TRAE SOLO CN.exe",
+    userDataDir: "D:\\isolated\\user-data",
+    extensionsDir: "D:\\isolated\\extensions",
+    settingsPath: "D:\\isolated\\user-data\\User\\settings.json",
+    extensionId: "cross-agent-theme.cross-agent-theme-sakura",
+    themeLabel: "Cross Agent · 樱花",
+    hadColorTheme: true,
+    originalColorTheme: "Dark",
+  };
+  const provider = {
+    id: "trae-vsix",
+    version: "3.9.2",
+    discover: async (input) => {
+      calls.push({ name: "discover", input });
+      return { provider: "trae-vsix", data: { productVersion: "0.1.36" } };
+    },
+    prepare: async (input) => {
+      calls.push({ name: "prepare", input });
+      return { provider: "trae-vsix", data: { output: `${input.projectDir}\\sakura.vsix` } };
+    },
+    inspect: async (input) => {
+      calls.push({ name: "inspect", input });
+      return { provider: "trae-vsix", data: { declarativeOnly: true } };
+    },
+    apply: async (input) => {
+      calls.push({ name: "apply", input });
+      return { provider: "trae-vsix", data: { restoreState }, raw: {} };
+    },
+    verify: async (input) => {
+      calls.push({ name: "verify", input });
+      return { provider: "trae-vsix", data: { installed: true, selected: true }, raw: {} };
+    },
+    restore: async (input) => {
+      calls.push({ name: "restore", input });
+      return { provider: "trae-vsix", data: { restored: true }, raw: {} };
+    },
+  };
+  return {
+    ...dependencies,
+    provider: undefined,
+    providers: { codedrobe: dependencies.provider, "trae-vsix": provider },
+    loadRegistry: async () => ({ software: [] }),
+    resolveSoftware: () => ({
+      softwareId: "trae",
+      displayName: "TRAE SOLO CN",
+      providerBindings: [{ provider: "trae-vsix", providerAppId: "trae-solo-cn" }],
+    }),
+    createTraeThemeProject: async (input) => {
+      calls.push({ name: "createTraeThemeProject", input });
+      return {
+        projectDir: input.outputDir,
+        manifestPath: `${input.outputDir}\\package.json`,
+        themePath: `${input.outputDir}\\themes\\sakura-color-theme.json`,
+        extensionId: "cross-agent-theme.cross-agent-theme-sakura",
+        themeLabel: "Cross Agent · 樱花",
+      };
+    },
+    readReceipt: async () => ({
+      appId: "trae-solo-cn",
+      provider: "trae-vsix",
+      appPath: restoreState.appPath,
+      themeFile: "D:\\theme\\sakura.vsix",
+      userDataDir: restoreState.userDataDir,
+      extensionsDir: restoreState.extensionsDir,
+      providerState: restoreState,
+    }),
+    calls,
+    restoreState,
+  };
+}
+
+function codedrobeTraeTestDependencies() {
+  const dependencies = testDependencies();
+  const calls = [];
+  dependencies.resolveSoftware = () => ({
+    softwareId: "trae",
+    displayName: "TRAE SOLO CN",
+    providerBindings: [{ provider: "codedrobe", providerAppId: "traework" }],
+  });
+  dependencies.createTraeWorkThemeProject = async (input) => {
+    calls.push({ name: "createTraeWorkThemeProject", input });
+    return {
+      projectDir: input.outputDir,
+      manifestPath: `${input.outputDir}\\theme.json`,
+      cssPath: `${input.outputDir}\\traework.css`,
+    };
+  };
+  dependencies.provider.prepare = async (input) => {
+    calls.push({ name: "prepare", input });
+    return {
+      provider: "codedrobe",
+      data: { output: "D:\\theme\\sakura\\sakura.codedrobe-theme" },
+    };
+  };
+  return { ...dependencies, calls };
+}
+
 test("presets is deterministic JSON data", async () => {
   const result = await runCli(["presets", "--json"], testDependencies());
 
@@ -135,6 +237,111 @@ test("prepares a Provider-native theme package", async () => {
 
   assert.equal(result.exitCode, 0);
   assert.match(result.value.themeFile, /sakura\.codedrobe-theme$/);
+});
+
+test("selects the Trae VSIX Provider from the registry binding", async () => {
+  const dependencies = traeTestDependencies();
+
+  const discovered = await runCli(
+    ["discover", "--software", "trae", "--app-path", "C:\\Trae\\TRAE SOLO CN.exe", "--json"],
+    dependencies,
+  );
+
+  assert.equal(discovered.exitCode, 0);
+  assert.equal(discovered.value.provider, "trae-vsix");
+  assert.equal(dependencies.calls[0].name, "discover");
+});
+
+test("prepares a Trae Provider-native VSIX from the shared ThemeBrief", async () => {
+  const dependencies = traeTestDependencies();
+
+  const result = await runCli(
+    [
+      "prepare", "--software", "trae", "--preset", "sakura",
+      "--output", "D:\\theme\\sakura", "--json",
+    ],
+    dependencies,
+  );
+
+  assert.equal(result.exitCode, 0);
+  assert.match(result.value.themeFile, /sakura\.vsix$/);
+  assert.deepEqual(
+    dependencies.calls.map((call) => call.name),
+    ["createTraeThemeProject", "prepare"],
+  );
+});
+
+test("prepares a CodeDrobe traework package from the shared ThemeBrief", async () => {
+  const dependencies = codedrobeTraeTestDependencies();
+
+  const result = await runCli(
+    [
+      "prepare", "--software", "trae", "--preset", "sakura",
+      "--image", "D:\\art\\hero.png", "--texture", "D:\\art\\texture.png",
+      "--output", "D:\\theme\\sakura", "--json",
+    ],
+    dependencies,
+  );
+
+  assert.equal(result.exitCode, 0);
+  assert.match(result.value.themeFile, /sakura\.codedrobe-theme$/);
+  assert.deepEqual(
+    dependencies.calls.map((call) => call.name),
+    ["createTraeWorkThemeProject", "prepare"],
+  );
+  assert.equal(dependencies.calls[0].input.heroImage, "D:\\art\\hero.png");
+  assert.equal(dependencies.calls[0].input.textureImage, "D:\\art\\texture.png");
+});
+
+test("persists Trae restore state and forwards isolated directories", async () => {
+  const dependencies = traeTestDependencies();
+  let completion = null;
+  let startInput = null;
+  const store = dependencies.createOperationStore();
+  dependencies.createOperationStore = () => ({
+    ...store,
+    start: async (input) => {
+      startInput = input;
+      return store.start(input);
+    },
+    complete: async (operation, updates) => {
+      completion = updates;
+      return store.complete(operation, updates);
+    },
+  });
+
+  const result = await runCli(
+    [
+      "apply", "--software", "trae", "--theme", "D:\\theme\\sakura.vsix",
+      "--app-path", "C:\\Trae\\TRAE SOLO CN.exe",
+      "--user-data-dir", "D:\\isolated\\user-data",
+      "--extensions-dir", "D:\\isolated\\extensions",
+      "--json",
+    ],
+    dependencies,
+  );
+
+  assert.equal(result.exitCode, 0);
+  assert.equal(startInput.provider, "trae-vsix");
+  assert.equal(startInput.userDataDir, "D:\\isolated\\user-data");
+  assert.equal(startInput.extensionsDir, "D:\\isolated\\extensions");
+  assert.deepEqual(completion.providerState, dependencies.restoreState);
+  const apply = dependencies.calls.find((call) => call.name === "apply");
+  assert.equal(apply.input.userDataDir, "D:\\isolated\\user-data");
+  assert.equal(apply.input.extensionsDir, "D:\\isolated\\extensions");
+});
+
+test("restores Trae with Provider state read from the receipt", async () => {
+  const dependencies = traeTestDependencies();
+
+  const result = await runCli(
+    ["restore", "--receipt", "D:\\runtime\\receipt.json", "--json"],
+    dependencies,
+  );
+
+  assert.equal(result.exitCode, 0);
+  const restore = dependencies.calls.find((call) => call.name === "restore");
+  assert.deepEqual(restore.input.providerState, dependencies.restoreState);
 });
 
 test("rejects a preset combined with a description", async () => {

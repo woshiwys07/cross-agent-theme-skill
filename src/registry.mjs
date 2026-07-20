@@ -31,7 +31,12 @@ export async function loadRegistry(filename) {
 export function resolveSoftware(registry, query) {
   const normalized = normalizeAlias(query);
   const matches = registry.software.filter((entry) => {
-    const aliases = [entry.softwareId, entry.displayName, ...(entry.aliases ?? [])];
+    const aliases = [
+      entry.softwareId,
+      entry.displayName,
+      ...(entry.aliases ?? []),
+      ...(entry.providerBindings ?? []).map((binding) => binding.providerAppId),
+    ];
     return aliases.some((alias) => normalizeAlias(alias) === normalized);
   });
 

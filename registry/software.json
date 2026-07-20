@@ -27,6 +27,36 @@
         "electron-dom-version-coupling",
         "host-process-restart"
       ]
+    },
+    {
+      "softwareId": "trae",
+      "displayName": "TRAE SOLO CN",
+      "aliases": [
+        "trae",
+        "trae cn",
+        "trae solo cn",
+        "trae work cn",
+        "trae-solo-cn"
+      ],
+      "platforms": [
+        "win32"
+      ],
+      "providerBindings": [
+        {
+          "provider": "codedrobe",
+          "providerAppId": "traework"
+        }
+      ],
+      "supportTier": "experimental",
+      "verifiedVersions": [
+        "0.1.36"
+      ],
+      "knownRisks": [
+        "vscode-version-coupling",
+        "trae-proprietary-surface-theme-coverage",
+        "renderer-only-no-native-window-coverage",
+        "explicit-cdp-port-required"
+      ]
     }
   ]
 }

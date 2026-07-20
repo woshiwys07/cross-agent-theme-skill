@@ -42,6 +42,19 @@ test("records the verified WorkBuddy version without promoting CDP beyond experi
   assert.deepEqual(workbuddy.verifiedVersions, ["5.2.6"]);
 });
 
+test("documents the version-bound CodeDrobe traework closed loop", async () => {
+  const skill = await read("SKILL.md");
+  const reference = await read("references/traework-provider.md");
+
+  assert.match(skill, /references\/traework-provider\.md/);
+  assert.match(skill, /TRAE SOLO CN `0\.1\.36`/);
+  assert.match(reference, /CodeDrobe `0\.6\.1`/);
+  assert.match(reference, /provider app id: `traework`/i);
+  assert.match(reference, /Windows 11 25H2, build `26200\.8655`/);
+  assert.match(reference, /renderer\.restored=true/);
+  assert.match(reference, /system title bar/i);
+});
+
 test("keeps Agent metadata platform-neutral", async () => {
   const metadata = await read("agents/openai.yaml");
 
