@@ -20,6 +20,50 @@ const COLOR_KEYS = [
   "shadow",
 ];
 
+const DEFAULT_APPEARANCE = Object.freeze({
+  fontFamily: "system-ui",
+  radius: 16,
+  surfaceOpacity: 0.86,
+  blur: 18,
+  motion: "reduced-safe",
+});
+
+function contrastRatio(foreground, background) {
+  const luminance = (hex) => {
+    const channels = hex.match(/[0-9a-f]{2}/gi)
+      .map((value) => Number.parseInt(value, 16) / 255)
+      .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const first = luminance(foreground);
+  const second = luminance(background);
+  return Number(((Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)).toFixed(2));
+}
+
+function completeBrief(value) {
+  const control = contrastRatio(value.colors.accent, value.colors.surface);
+  return {
+    schemaVersion: 1,
+    id: value.id,
+    displayName: value.displayName,
+    description: value.description ?? "",
+    version: value.version ?? "1.0.0",
+    mode: value.mode,
+    keywords: value.keywords ?? [],
+    colors: { ...value.colors },
+    appearance: value.appearance ?? { ...DEFAULT_APPEARANCE },
+    assets: value.assets ?? { hero: null, texture: null, preview: null },
+    contrast: value.contrast ?? {
+      text: contrastRatio(value.colors.text, value.colors.surface),
+      muted: contrastRatio(value.colors.muted, value.colors.surface),
+      control,
+      focus: control,
+    },
+    source: value.source,
+    license: value.license ?? { spdx: "NOASSERTION", redistribution: false },
+  };
+}
+
 function toHex(value) {
   return Math.max(0, Math.min(255, Math.round(value)))
     .toString(16)
@@ -191,13 +235,15 @@ export async function createThemeBrief({ preset, description, imagePath } = {}) 
   if (imagePath) {
     const palette = await extractPalette(imagePath);
     const derived = imageColors(palette);
-    return {
+    return completeBrief({
       id: `image-${palette[0].slice(1).toLocaleLowerCase()}`,
       displayName: description?.trim() || "参考图主题",
       description: description?.trim() || "从本地参考图提取的配色",
       ...derived,
-      source: { type: "image", imagePath, palette },
-    };
+      source: { type: "image", imagePath, palette, regenerationRequired: true },
+      license: { spdx: "NOASSERTION", redistribution: false },
+      assets: { hero: null, texture: null, preview: null },
+    });
   }
 
   const selected = preset
@@ -213,12 +259,13 @@ export async function createThemeBrief({ preset, description, imagePath } = {}) 
     );
   }
 
-  return {
+  return completeBrief({
+    ...selected,
     id: selected.id,
     displayName: selected.displayName,
     description: description?.trim() || `${selected.displayName}内置主题`,
     mode: selected.mode,
     colors: { ...selected.colors },
     source: { type: preset ? "preset" : "description", preset: selected.id },
-  };
+  });
 }

@@ -8,6 +8,18 @@ const ids = [
   "midnight-neon", "moon-ink", "nebula-aurora", "obsidian-gold", "sakura-glass",
 ];
 
+function contrastRatio(foreground, background) {
+  const luminance = (hex) => {
+    const channels = hex.match(/[0-9a-f]{2}/gi)
+      .map((value) => Number.parseInt(value, 16) / 255)
+      .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const first = luminance(foreground);
+  const second = luminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 test("lists exactly ten canonical theme packs", async () => {
   assert.deepEqual(await listThemePacks(), ids);
 });
@@ -22,4 +34,16 @@ test("resolves Chinese names and validates ThemeBrief", async () => {
 
 test("does not resolve hidden legacy ids as canonical packs", async () => {
   await assert.rejects(() => loadThemePack("sakura"), (error) => error.code === "THEME_PACK_NOT_FOUND");
+});
+
+test("ships five light and five dark accessible theme briefs", async () => {
+  const themes = await Promise.all((await listThemePacks()).map(loadThemePack));
+  assert.equal(themes.filter((theme) => theme.mode === "light").length, 5);
+  assert.equal(themes.filter((theme) => theme.mode === "dark").length, 5);
+  for (const theme of themes) {
+    assert.ok(contrastRatio(theme.colors.text, theme.colors.surface) >= 4.5, theme.id);
+    assert.ok(contrastRatio(theme.colors.muted, theme.colors.surface) >= 4.5, theme.id);
+    assert.ok(contrastRatio(theme.colors.accent, theme.colors.surface) >= 3, theme.id);
+    assert.equal(theme.license.spdx, "CC0-1.0");
+  }
 });

@@ -7,6 +7,8 @@ import test from "node:test";
 
 import sharp from "sharp";
 
+import { validateContract } from "../src/contracts.mjs";
+
 import {
   createThemeBrief,
   extractPalette,
@@ -121,4 +123,25 @@ test("does not pretend to understand an unknown style description", async () => 
   await assert.rejects(createThemeBrief({ description: "完全没有预设关键词" }), {
     code: "THEME_DESCRIPTION_UNRESOLVED",
   });
+});
+
+test("normalizes preset description and image sources into complete ThemeBrief contracts", async () => {
+  const image = join(tmpdir(), `complete-theme-${randomUUID()}.png`);
+  try {
+    await sharp({
+      create: { width: 8, height: 8, channels: 3, background: "#E56B9F" },
+    }).png().toFile(image);
+    const values = [
+      await createThemeBrief({ preset: "sakura-glass" }),
+      await createThemeBrief({ description: "\u6211\u60f3\u8981\u4e91\u5c9a\u7eb8\u5883" }),
+      await createThemeBrief({ imagePath: image, description: "\u53c2\u8003\u56fe\u4e3b\u9898" }),
+    ];
+    for (const value of values) assert.equal(validateContract("theme-brief", value).valid, true);
+    assert.equal(values[0].assets.preview, "preview.webp");
+    assert.equal(values[0].contrast.text, 14.01);
+    assert.equal(values[2].source.regenerationRequired, true);
+    assert.equal(values[2].license.redistribution, false);
+  } finally {
+    await rm(image, { force: true });
+  }
 });
