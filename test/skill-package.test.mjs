@@ -110,6 +110,18 @@ test("treats protocol traces as immutable execution history", async () => {
   assert.doesNotMatch(troubleshooting, /修正 trace/);
 });
 
+test("publishes canonical acceptance keys and evidence trust boundaries", async () => {
+  const verification = await read("references/verification.md");
+  for (const key of [
+    "welcome", "conversation", "long-conversation", "table", "code", "quote", "menu",
+    "modal", "settings", "input-not-sent", "input-cleared", "focus-ring",
+    "vertical-scroll", "horizontal-overflow", "settings-navigation", "body-text",
+    "large-text", "non-text",
+  ]) assert.match(verification, new RegExp(`\\b${key}\\b`));
+  assert.match(verification, /不鉴真[\s\S]*截图像素[\s\S]*文件存在性[\s\S]*receipt 内容[\s\S]*Provider 操作/);
+  assert.match(verification, /不能把 contract pass 当成外部事实完成/);
+});
+
 test("provides copy-ready prompts for adding themes and target software", async () => {
   const continuation = await read("references/continuation.md");
 

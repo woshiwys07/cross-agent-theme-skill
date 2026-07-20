@@ -64,6 +64,79 @@ test("requires typed qualification final restore and active acceptance evidence"
   const untypedVisual = structuredClone(valid);
   untypedVisual.results.visual[0] = { phase: "qualification", passed: true };
   assert.equal(validateContract("acceptance-report", untypedVisual).valid, false);
+
+  const onlyWelcome = structuredClone(valid);
+  onlyWelcome.results.visual = onlyWelcome.results.visual.filter((item) => item.page === "welcome");
+  assert.equal(validateContract("acceptance-report", onlyWelcome).valid, false);
+
+  const duplicateFill = structuredClone(valid);
+  duplicateFill.results.visual = ["qualification", "final"].flatMap((phase) => (
+    Array.from({ length: 9 }, (_, index) => ({
+      phase, page: "welcome", passed: true, screenshot: `${phase}-${index}.png`,
+    }))
+  ));
+  duplicateFill.results.interaction = ["qualification", "final"].flatMap((phase) => (
+    Array.from({ length: 8 }, (_, index) => ({
+      phase, check: "input-cleared", passed: true, evidence: `${phase}-${index}.json`,
+    }))
+  ));
+  assert.equal(validateContract("acceptance-report", duplicateFill).valid, false);
+
+  const failedResult = structuredClone(valid);
+  failedResult.results.interaction[0].passed = false;
+  assert.equal(validateContract("acceptance-report", failedResult).valid, false);
+
+  const weakContrast = structuredClone(valid);
+  weakContrast.results.contrast[0].ratio = 1;
+  weakContrast.results.contrast[0].threshold = 1;
+  assert.equal(validateContract("acceptance-report", weakContrast).valid, false);
+
+  for (const phase of ["qualification", "restore", "repeated-restore"]) {
+    const missingTechnical = structuredClone(valid);
+    missingTechnical.results.technical = missingTechnical.results.technical.filter(
+      (item) => item.phase !== phase,
+    );
+    assert.equal(validateContract("acceptance-report", missingTechnical).valid, false, phase);
+  }
+});
+
+test("binds evidence phases attempts and receipts to each acceptance terminal", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const active = values["acceptance-report"];
+
+  const blocked = structuredClone(active);
+  blocked.finalStatus = "blocked-before-mutation";
+  assert.equal(validateContract("acceptance-report", blocked).valid, false);
+  blocked.phases = {
+    qualification: "not-run", restore: "not-run", repeatedRestore: "not-run",
+    delivery: "not-active",
+  };
+  blocked.attempts = [];
+  blocked.results = { technical: [], visual: [], interaction: [], contrast: [] };
+  blocked.receipts = {};
+  assert.deepEqual(validateContract("acceptance-report", blocked), { valid: true, errors: [] });
+
+  const restored = structuredClone(blocked);
+  restored.finalStatus = "restored-after-failure";
+  restored.phases = {
+    qualification: "not-passed", restore: "passed", repeatedRestore: "not-run",
+    delivery: "not-active",
+  };
+  restored.attempts = [
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+  ];
+  restored.results.technical = [
+    { phase: "restore", check: "original-restored", passed: true, evidence: "original.json" },
+    { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer.json" },
+  ];
+  restored.receipts = { apply: "apply.json", restore: "restore.json" };
+  assert.deepEqual(validateContract("acceptance-report", restored), { valid: true, errors: [] });
+
+  restored.results.technical.push(
+    { phase: "final-active", check: "theme-active", passed: true, evidence: "active.json" },
+  );
+  assert.equal(validateContract("acceptance-report", restored).valid, false);
 });
 
 test("throws a stable error for an unknown kind", () => {

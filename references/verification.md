@@ -22,6 +22,14 @@
 
 技术结果同时覆盖 `compatible`、`installed`、`themeId`、`stylePresent`、`missing`、`warnings`、`horizontalOverflow` 与 `restored`。`missing` 非空、关键 warning、视觉无变化或 `renderer.restored=false` 均为失败；不得用截图或 `stylePresent=true` 覆盖技术失败。
 
+## AcceptanceReport 固定键
+
+资格与最终阶段使用同一组 canonical page：`welcome`、`conversation`、`long-conversation`、`table`、`code`、`quote`、`menu`、`modal`、`settings`，分别对应上表九个页面/表面。每个阶段、每个 page 都必须有独立且通过的 visual screenshot 项，不能用重复 welcome 项填满数组。
+
+每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。对比度固定类别为 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1）。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
+
+Schema 与运行时只验证结构、固定覆盖集合、声明状态和数值阈值的一致性，不鉴真截图像素、文件存在性、receipt 内容或外部 Provider 操作。Agent 必须实际执行并如实记录，不能把 contract pass 当成外部事实完成。
+
 ## 截图
 
 每个适用页面都要用真实截图核对视觉变化、文字、输入、滚动、焦点、菜单和溢出。截图只能短暂进入 Agent 独占、受信任的临时目录；落盘前清理 DOM 证据，验收后默认删除，具体门禁见 [safety.md](safety.md)。

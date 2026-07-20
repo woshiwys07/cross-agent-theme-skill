@@ -6,28 +6,45 @@ import test from "node:test";
 
 import { buildAcceptanceReport, writeAcceptanceReport } from "../src/acceptance-report.mjs";
 
+const pages = [
+  "welcome", "conversation", "long-conversation", "table", "code", "quote", "menu",
+  "modal", "settings",
+];
+const interactionChecks = [
+  "input-not-sent", "input-cleared", "focus-ring", "vertical-scroll",
+  "horizontal-overflow", "menu", "modal", "settings-navigation",
+];
+const contrastRules = [["body-text", 4.5], ["large-text", 3], ["non-text", 3]];
+const technicalChecks = [
+  ["qualification", "compatible"], ["qualification", "installed"],
+  ["qualification", "theme-id"], ["qualification", "style-present"],
+  ["qualification", "missing-empty"], ["qualification", "warnings-clear"],
+  ["qualification", "no-horizontal-overflow"], ["restore", "original-restored"],
+  ["restore", "renderer-restored"], ["repeated-restore", "idempotent-restored"],
+  ["repeated-restore", "renderer-restored"], ["final-apply", "applied"],
+  ["final-verify", "full-matrix"], ["final-active", "theme-active"],
+];
+
 const base = {
   target: { software: "Example", os: "Windows 11", version: "1.0.0" },
   provider: { id: "example", version: "1.0.0" },
   theme: { id: "sakura-glass", source: "preset" },
   results: {
-    technical: [
-      { phase: "final-apply", check: "applied", passed: true, evidence: "final-apply.json" },
-      { phase: "final-verify", check: "full-matrix", passed: true, evidence: "final-verify.json" },
-      { phase: "final-active", check: "theme-active", passed: true, evidence: "final-active.json" },
-    ],
-    visual: [
-      { phase: "qualification", page: "welcome", passed: true, screenshot: "qualification-welcome.png" },
-      { phase: "final", page: "welcome", passed: true, screenshot: "final-welcome.png" },
-    ],
-    interaction: [
-      { phase: "qualification", check: "input-cleared", passed: true, evidence: "qualification-interaction.json" },
-      { phase: "final", check: "input-cleared", passed: true, evidence: "final-interaction.json" },
-    ],
-    contrast: [
-      { phase: "qualification", page: "conversation", ratio: 7, threshold: 4.5, passed: true, evidence: "qualification-contrast.json" },
-      { phase: "final", page: "conversation", ratio: 7, threshold: 4.5, passed: true, evidence: "final-contrast.json" },
-    ],
+    technical: technicalChecks.map(([phase, check]) => ({
+      phase, check, passed: true, evidence: `${phase}-${check}.json`,
+    })),
+    visual: ["qualification", "final"].flatMap((phase) => pages.map((page) => ({
+      phase, page, passed: true, screenshot: `${phase}-${page}.png`,
+    }))),
+    interaction: ["qualification", "final"].flatMap((phase) => interactionChecks.map((check) => ({
+      phase, check, passed: true, evidence: `${phase}-${check}.json`,
+    }))),
+    contrast: ["qualification", "final"].flatMap((phase) => (
+      contrastRules.map(([category, threshold]) => ({
+        phase, category, page: "conversation", ratio: threshold + 1, threshold, passed: true,
+        evidence: `${phase}-${category}.json`,
+      }))
+    )),
   },
   receipts: {
     apply: "apply.json",
@@ -48,6 +65,7 @@ const restoredEvidence = {
   results: {
     technical: [
       { phase: "restore", check: "original-restored", passed: true, evidence: "restore.json" },
+      { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer.json" },
     ],
     visual: [], interaction: [], contrast: [],
   },
@@ -321,6 +339,122 @@ test("rejects whitespace-only evidence and receipts", () => {
   const receipts = { ...base.receipts, restore: "   " };
   assert.throws(
     () => buildAcceptanceReport({ ...base, results, receipts, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects active evidence that covers only one page and one interaction", () => {
+  const welcomeByPhase = Object.fromEntries(["qualification", "final"].map((phase) => [
+    phase,
+    base.results.visual.find((item) => item.phase === phase && item.page === "welcome"),
+  ]));
+  const inputByPhase = Object.fromEntries(["qualification", "final"].map((phase) => [
+    phase,
+    base.results.interaction.find((item) => item.phase === phase && item.check === "input-cleared"),
+  ]));
+  const results = {
+    ...base.results,
+    visual: ["qualification", "final"].flatMap((phase) => Array.from({ length: 9 }, (_, index) => ({
+      ...welcomeByPhase[phase], screenshot: `${phase}-duplicate-${index}.png`,
+    }))),
+    interaction: ["qualification", "final"].flatMap((phase) => Array.from({ length: 8 }, (_, index) => ({
+      ...inputByPhase[phase], evidence: `${phase}-duplicate-${index}.json`,
+    }))),
+  };
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects any failed result item in an active report", () => {
+  const results = {
+    ...base.results,
+    visual: [
+      ...base.results.visual,
+      { phase: "final", page: "settings", passed: false, screenshot: "failed.png" },
+    ],
+  };
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects contrast evidence that lowers both ratio and threshold", () => {
+  const results = {
+    ...base.results,
+    contrast: base.results.contrast.map((item) => ({ ...item, ratio: 1, threshold: 1 })),
+  };
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("requires qualification restore and repeated-restore technical coverage", () => {
+  for (const phase of ["qualification", "restore", "repeated-restore"]) {
+    const results = {
+      ...base.results,
+      technical: base.results.technical.filter((item) => item.phase !== phase),
+    };
+    assert.throws(
+      () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+      (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+      phase,
+    );
+  }
+});
+
+test("rejects mutation evidence on blocked-before-mutation", () => {
+  assert.throws(
+    () => buildAcceptanceReport({
+      ...base,
+      trace: { schemaVersion: 1, events: [{ type: "blocked-before-mutation" }] },
+    }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects final or repeated evidence on restored-after-failure", () => {
+  const trace = {
+    schemaVersion: 1,
+    events: [
+      ...prerequisites,
+      { type: "qualification-applied", attempt: 1 },
+      { type: "qualification-verified", attempt: 1, passed: false },
+      { type: "restore-passed" },
+      { type: "delivered-restored" },
+    ],
+  };
+  const results = {
+    ...restoredEvidence.results,
+    technical: [
+      ...restoredEvidence.results.technical,
+      { phase: "final-active", check: "theme-active", passed: true, evidence: "active.json" },
+    ],
+  };
+  const receipts = { ...restoredEvidence.receipts, repeatedRestore: "repeated.json" };
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, receipts, trace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects malformed restored evidence with a stable acceptance error", () => {
+  const trace = {
+    schemaVersion: 1,
+    events: [
+      ...prerequisites,
+      { type: "qualification-applied", attempt: 1 },
+      { type: "qualification-verified", attempt: 1, passed: false },
+      { type: "restore-passed" },
+      { type: "delivered-restored" },
+    ],
+  };
+  const results = { ...restoredEvidence.results, technical: {} };
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, receipts: restoredEvidence.receipts, trace }),
     (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
   );
 });

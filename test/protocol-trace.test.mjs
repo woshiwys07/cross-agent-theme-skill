@@ -41,7 +41,7 @@ test("rejects mutation after approval is revoked", () => {
     "approval-granted", "approval-revoked", { type: "qualification-applied", attempt: 1 },
   ));
   assert.equal(result.valid, false);
-  assert.equal(result.errors[0].code, "MUTATION_BEFORE_APPROVAL");
+  assert.ok(errorCodes(result).includes("MUTATION_BEFORE_APPROVAL"));
 });
 
 test("rejects repair before successful restore", () => {
@@ -239,4 +239,86 @@ test("rejects a new qualification round after a passed round was restored", () =
   ));
   assert.equal(result.valid, false);
   assert.ok(errorCodes(result).includes("QUALIFICATION_AFTER_PASS"));
+});
+
+test("rejects restored delivery while a repaired round is still modified and unverified", () => {
+  const result = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    "restore-passed", "repair-started",
+    { type: "qualification-applied", attempt: 2 },
+    "delivered-restored",
+  ));
+  assert.equal(result.valid, false);
+  assert.equal(result.terminal, null);
+  assert.ok(errorCodes(result).includes("DELIVERY_WITHOUT_RESTORE"));
+});
+
+test("rejects restored delivery after a final apply changed the target again", () => {
+  const result = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    "restore-passed", "repair-started",
+    { type: "qualification-applied", attempt: 2 },
+    { type: "qualification-verified", attempt: 2, passed: true },
+    "restore-passed", "repeated-restore-passed", "final-applied",
+    "delivered-restored",
+  ));
+  assert.equal(result.valid, false);
+  assert.equal(result.terminal, null);
+  assert.ok(errorCodes(result).includes("DELIVERY_WITHOUT_RESTORE"));
+});
+
+test("rejects approval before the complete ordered preflight even when execution blocks", () => {
+  const result = validateProtocolTrace(trace("approval-granted", "blocked-before-mutation"));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("PREREQUISITE_ORDER_INVALID"));
+});
+
+test("rejects a duplicate prerequisite even when execution blocks", () => {
+  const result = validateProtocolTrace(trace(
+    "capability-check-passed", "capability-check-passed", "blocked-before-mutation",
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("PREREQUISITE_DUPLICATE"));
+});
+
+test("rejects out-of-order prerequisites even when execution blocks", () => {
+  const result = validateProtocolTrace(trace(
+    "theme-ready", "capability-check-passed", "blocked-before-mutation",
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("PREREQUISITE_ORDER_INVALID"));
+});
+
+test("rejects duplicate final apply", () => {
+  const result = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed", "repeated-restore-passed", "final-applied", "final-applied",
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("DUPLICATE_FINAL_APPLY"));
+});
+
+test("rejects duplicate repeated restore and final verification", () => {
+  const repeated = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed", "repeated-restore-passed", "repeated-restore-passed",
+  ));
+  assert.ok(errorCodes(repeated).includes("DUPLICATE_REPEATED_RESTORE"));
+
+  const finalVerify = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed", "repeated-restore-passed", "final-applied",
+    "final-verified", "final-verified",
+  ));
+  assert.ok(errorCodes(finalVerify).includes("DUPLICATE_FINAL_VERIFY"));
 });

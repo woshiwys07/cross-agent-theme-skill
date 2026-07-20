@@ -63,6 +63,13 @@ export function validateProtocolTrace(trace) {
   let terminalSeen = false;
   let prerequisiteIndex = 0;
   let prerequisiteOrderInvalid = false;
+  const seenPrerequisites = new Set();
+  let researchRequiredSeen = false;
+  let targetState = "original";
+  let finalMutationUnrestored = false;
+  let repeatedRestoreCount = 0;
+  let finalApplyCount = 0;
+  let finalVerifyCount = 0;
 
   const prerequisitesComplete = () => (
     prerequisiteIndex === PREREQUISITES.length && !prerequisiteOrderInvalid
@@ -88,11 +95,26 @@ export function validateProtocolTrace(trace) {
       return;
     }
 
+    if (type === "research-required") researchRequiredSeen = true;
+
     if (PREREQUISITES.includes(type)) {
-      if (type === PREREQUISITES[prerequisiteIndex]) {
-        prerequisiteIndex += 1;
-      } else {
+      if (seenPrerequisites.has(type)) {
         prerequisiteOrderInvalid = true;
+        errors.push(error("PREREQUISITE_DUPLICATE", index, "执行前置事件不得重复。"));
+      } else if (type === PREREQUISITES[prerequisiteIndex]) {
+        seenPrerequisites.add(type);
+        prerequisiteIndex += 1;
+      } else if (
+        type === "target-researched" &&
+        researchRequiredSeen &&
+        prerequisiteIndex === 1
+      ) {
+        // closed-canvas 等只读研究分支可在没有主题产物时提前阻断，不能继续到修改。
+        seenPrerequisites.add(type);
+      } else {
+        seenPrerequisites.add(type);
+        prerequisiteOrderInvalid = true;
+        errors.push(error("PREREQUISITE_ORDER_INVALID", index, "执行前置事件重复、缺失或乱序。"));
       }
     }
 
@@ -139,6 +161,7 @@ export function validateProtocolTrace(trace) {
     if (MUTATIONS.has(type)) requirePrerequisites(index);
 
     if (type === "qualification-applied") {
+      targetState = "modified";
       attempts += 1;
       const attemptValid = Number.isInteger(event.attempt) && event.attempt === attempts;
       if (!attemptValid) {
@@ -197,6 +220,8 @@ export function validateProtocolTrace(trace) {
       if (!restorePending) {
         errors.push(error("RESTORE_WITHOUT_PENDING", index, "没有待恢复状态。"));
       } else {
+        targetState = "original";
+        finalMutationUnrestored = false;
         restorePending = false;
         if (repairRequired) {
           repairEligible = true;
@@ -209,6 +234,7 @@ export function validateProtocolTrace(trace) {
       if (!restorePending) {
         errors.push(error("RESTORE_WITHOUT_PENDING", index, "没有待恢复状态。"));
       }
+      targetState = "unknown";
       halted = true;
     }
 
@@ -222,6 +248,10 @@ export function validateProtocolTrace(trace) {
     }
 
     if (type === "repeated-restore-passed") {
+      repeatedRestoreCount += 1;
+      if (repeatedRestoreCount > 1) {
+        errors.push(error("DUPLICATE_REPEATED_RESTORE", index, "重复恢复通过事件只能记录一次。"));
+      }
       if (restorePending || !qualificationPassed) {
         errors.push(error("REPEATED_RESTORE_BEFORE_QUALIFICATION", index, "重复恢复前必须完成资格验证和恢复。"));
       } else {
@@ -230,16 +260,26 @@ export function validateProtocolTrace(trace) {
     }
 
     if (type === "final-applied") {
+      finalApplyCount += 1;
+      if (finalApplyCount > 1) {
+        errors.push(error("DUPLICATE_FINAL_APPLY", index, "最终应用事件只能记录一次。"));
+      }
       if (!qualificationPassed) {
         errors.push(error("FINAL_APPLY_WITHOUT_QUALIFICATION", index, "最终应用前必须有当前轮明确资格通过。"));
       }
       if (!repeatedRestore) {
         errors.push(error("FINAL_APPLY_BEFORE_REPEATED_RESTORE", index, "最终应用前必须完成重复恢复。"));
       }
+      targetState = "modified";
+      finalMutationUnrestored = true;
       finalApplied = true;
     }
 
     if (type === "final-verified") {
+      finalVerifyCount += 1;
+      if (finalVerifyCount > 1) {
+        errors.push(error("DUPLICATE_FINAL_VERIFY", index, "终态验证事件只能记录一次。"));
+      }
       if (!finalApplied) {
         errors.push(error("FINAL_VERIFY_BEFORE_APPLY", index, "终态验证前没有最终应用。"));
       } else {
@@ -252,7 +292,11 @@ export function validateProtocolTrace(trace) {
       const prerequisitesValid = requirePrerequisites(index);
       if (!finalVerified) {
         errors.push(error("DELIVERY_BEFORE_FINAL_VERIFY", index, "交付前没有终态验证。"));
-      } else if (prerequisitesValid) {
+      }
+      if (targetState !== "modified" || !finalMutationUnrestored) {
+        errors.push(error("DELIVERY_TARGET_NOT_ACTIVE", index, "活动交付时目标必须保持最终主题状态。"));
+      }
+      if (finalVerified && prerequisitesValid && targetState === "modified" && finalMutationUnrestored) {
         terminal = "passed-and-active";
       }
     }
@@ -260,7 +304,15 @@ export function validateProtocolTrace(trace) {
     if (type === "delivered-restored") {
       terminalSeen = true;
       const prerequisitesValid = requirePrerequisites(index);
-      if (!failureObserved || !failureRestored || restorePending) {
+      if (
+        !failureObserved ||
+        !failureRestored ||
+        restorePending ||
+        currentRound?.awaitingVerify ||
+        qualificationPassed ||
+        targetState !== "original" ||
+        finalMutationUnrestored
+      ) {
         errors.push(error("DELIVERY_WITHOUT_RESTORE", index, "没有成功恢复失败轮次，不能声明 restored-after-failure。"));
       } else if (prerequisitesValid) {
         terminal = "restored-after-failure";

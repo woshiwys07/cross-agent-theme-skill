@@ -54,24 +54,72 @@
     "phases":{"qualification":"passed","restore":"passed","repeatedRestore":"passed","delivery":"passed"},
     "results":{
       "technical":[
+        {"phase":"qualification","check":"compatible","passed":true,"evidence":"qualification-compatible.json"},
+        {"phase":"qualification","check":"installed","passed":true,"evidence":"qualification-installed.json"},
+        {"phase":"qualification","check":"theme-id","passed":true,"evidence":"qualification-theme-id.json"},
+        {"phase":"qualification","check":"style-present","passed":true,"evidence":"qualification-style-present.json"},
+        {"phase":"qualification","check":"missing-empty","passed":true,"evidence":"qualification-missing-empty.json"},
+        {"phase":"qualification","check":"warnings-clear","passed":true,"evidence":"qualification-warnings-clear.json"},
+        {"phase":"qualification","check":"no-horizontal-overflow","passed":true,"evidence":"qualification-no-horizontal-overflow.json"},
+        {"phase":"restore","check":"original-restored","passed":true,"evidence":"restore-original-restored.json"},
+        {"phase":"restore","check":"renderer-restored","passed":true,"evidence":"restore-renderer-restored.json"},
+        {"phase":"repeated-restore","check":"idempotent-restored","passed":true,"evidence":"repeated-restore-idempotent-restored.json"},
+        {"phase":"repeated-restore","check":"renderer-restored","passed":true,"evidence":"repeated-restore-renderer-restored.json"},
         {"phase":"final-apply","check":"applied","passed":true,"evidence":"final-apply.json"},
         {"phase":"final-verify","check":"full-matrix","passed":true,"evidence":"final-verify.json"},
         {"phase":"final-active","check":"theme-active","passed":true,"evidence":"final-active.json"}
       ],
       "visual":[
         {"phase":"qualification","page":"welcome","passed":true,"screenshot":"qualification-welcome.png"},
-        {"phase":"final","page":"welcome","passed":true,"screenshot":"final-welcome.png"}
+        {"phase":"qualification","page":"conversation","passed":true,"screenshot":"qualification-conversation.png"},
+        {"phase":"qualification","page":"long-conversation","passed":true,"screenshot":"qualification-long-conversation.png"},
+        {"phase":"qualification","page":"table","passed":true,"screenshot":"qualification-table.png"},
+        {"phase":"qualification","page":"code","passed":true,"screenshot":"qualification-code.png"},
+        {"phase":"qualification","page":"quote","passed":true,"screenshot":"qualification-quote.png"},
+        {"phase":"qualification","page":"menu","passed":true,"screenshot":"qualification-menu.png"},
+        {"phase":"qualification","page":"modal","passed":true,"screenshot":"qualification-modal.png"},
+        {"phase":"qualification","page":"settings","passed":true,"screenshot":"qualification-settings.png"},
+        {"phase":"final","page":"welcome","passed":true,"screenshot":"final-welcome.png"},
+        {"phase":"final","page":"conversation","passed":true,"screenshot":"final-conversation.png"},
+        {"phase":"final","page":"long-conversation","passed":true,"screenshot":"final-long-conversation.png"},
+        {"phase":"final","page":"table","passed":true,"screenshot":"final-table.png"},
+        {"phase":"final","page":"code","passed":true,"screenshot":"final-code.png"},
+        {"phase":"final","page":"quote","passed":true,"screenshot":"final-quote.png"},
+        {"phase":"final","page":"menu","passed":true,"screenshot":"final-menu.png"},
+        {"phase":"final","page":"modal","passed":true,"screenshot":"final-modal.png"},
+        {"phase":"final","page":"settings","passed":true,"screenshot":"final-settings.png"}
       ],
       "interaction":[
+        {"phase":"qualification","check":"input-not-sent","passed":true,"evidence":"qualification-input-not-sent.json"},
         {"phase":"qualification","check":"input-cleared","passed":true,"evidence":"qualification-interaction.json"},
-        {"phase":"final","check":"input-cleared","passed":true,"evidence":"final-interaction.json"}
+        {"phase":"qualification","check":"focus-ring","passed":true,"evidence":"qualification-focus-ring.json"},
+        {"phase":"qualification","check":"vertical-scroll","passed":true,"evidence":"qualification-vertical-scroll.json"},
+        {"phase":"qualification","check":"horizontal-overflow","passed":true,"evidence":"qualification-horizontal-overflow.json"},
+        {"phase":"qualification","check":"menu","passed":true,"evidence":"qualification-menu.json"},
+        {"phase":"qualification","check":"modal","passed":true,"evidence":"qualification-modal.json"},
+        {"phase":"qualification","check":"settings-navigation","passed":true,"evidence":"qualification-settings-navigation.json"},
+        {"phase":"final","check":"input-not-sent","passed":true,"evidence":"final-input-not-sent.json"},
+        {"phase":"final","check":"input-cleared","passed":true,"evidence":"final-interaction.json"},
+        {"phase":"final","check":"focus-ring","passed":true,"evidence":"final-focus-ring.json"},
+        {"phase":"final","check":"vertical-scroll","passed":true,"evidence":"final-vertical-scroll.json"},
+        {"phase":"final","check":"horizontal-overflow","passed":true,"evidence":"final-horizontal-overflow.json"},
+        {"phase":"final","check":"menu","passed":true,"evidence":"final-menu.json"},
+        {"phase":"final","check":"modal","passed":true,"evidence":"final-modal.json"},
+        {"phase":"final","check":"settings-navigation","passed":true,"evidence":"final-settings-navigation.json"}
       ],
       "contrast":[
-        {"phase":"qualification","page":"conversation","ratio":7,"threshold":4.5,"passed":true,"evidence":"qualification-contrast.json"},
-        {"phase":"final","page":"conversation","ratio":7,"threshold":4.5,"passed":true,"evidence":"final-contrast.json"}
+        {"phase":"qualification","category":"body-text","page":"conversation","ratio":5.5,"threshold":4.5,"passed":true,"evidence":"qualification-body-text.json"},
+        {"phase":"qualification","category":"large-text","page":"conversation","ratio":4,"threshold":3,"passed":true,"evidence":"qualification-large-text.json"},
+        {"phase":"qualification","category":"non-text","page":"conversation","ratio":4,"threshold":3,"passed":true,"evidence":"qualification-non-text.json"},
+        {"phase":"final","category":"body-text","page":"conversation","ratio":5.5,"threshold":4.5,"passed":true,"evidence":"final-body-text.json"},
+        {"phase":"final","category":"large-text","page":"conversation","ratio":4,"threshold":3,"passed":true,"evidence":"final-large-text.json"},
+        {"phase":"final","category":"non-text","page":"conversation","ratio":4,"threshold":3,"passed":true,"evidence":"final-non-text.json"}
       ]
     },
-    "attempts":[],
+    "attempts":[
+      {"type":"qualification-applied","attempt":1},
+      {"type":"qualification-verified","attempt":1,"passed":true}
+    ],
     "receipts":{"apply":"apply.json","restore":"restore.json","repeatedRestore":"repeated-restore.json","finalApply":"final-apply.json","finalVerify":"final-verify.json"},
     "finalStatus":"passed-and-active",
     "knownBoundaries":[]
