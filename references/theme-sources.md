@@ -4,17 +4,36 @@
 
 优先使用随 Skill 发布的本地主题包；主题资产、ThemeBrief 和许可证信息必须一起保留，运行时不依赖远程市场。
 
+### 已发布的十套 Theme Pack
+
+下表是当前可发布的规范主题；`preview` 均为相对仓库根目录的预览路径。名称、模式和路径以各包的 `theme.json` 为准。
+
+| id | 中文名 | mode | preview | 气质 |
+| --- | --- | --- | --- | --- |
+| `sakura-glass` | 樱花琉璃 | `light` | `assets/presets/sakura-glass/preview.webp` | 柔粉、通透、春日轻盈。 |
+| `cloud-paper` | 云岚纸境 | `light` | `assets/presets/cloud-paper/preview.webp` | 冷灰纸感、安静、克制。 |
+| `amber-study` | 琉璃书房 | `light` | `assets/presets/amber-study/preview.webp` | 温暖琥珀、沉静、适合阅读。 |
+| `celadon-coast` | 青瓷海岸 | `light` | `assets/presets/celadon-coast/preview.webp` | 青绿海风、清爽、舒展。 |
+| `forest-tea` | 森系茶园 | `light` | `assets/presets/forest-tea/preview.webp` | 植物低饱和、自然、放松。 |
+| `midnight-neon` | 午夜霓虹 | `dark` | `assets/presets/midnight-neon/preview.webp` | 深夜高对比、青紫霓虹、醒目。 |
+| `moon-ink` | 月下墨境 | `dark` | `assets/presets/moon-ink/preview.webp` | 墨蓝、内敛、专注。 |
+| `nebula-aurora` | 星云极光 | `dark` | `assets/presets/nebula-aurora/preview.webp` | 深空极光、梦幻、层次丰富。 |
+| `obsidian-gold` | 黑曜鎏金 | `dark` | `assets/presets/obsidian-gold/preview.webp` | 黑金、稳重、精致。 |
+| `deep-sea-glow` | 深海微光 | `dark` | `assets/presets/deep-sea-glow/preview.webp` | 深海青光、沉浸、清冽。 |
+
+`assets/presets/{aurora,cyber,galaxy,neon,sakura,summer}.json` 的六个旧 preset 仅兼容既有调用；它们不是上述十套 Theme Pack 的发布目录，也不应作为新增主题的来源。
+
 ## 文字描述
 
 将用户的色彩、材质、光影、密度与情绪描述归一为 ThemeBrief。ThemeBrief 至少记录颜色 token、字体、圆角、透明度、模糊、动效、hero/texture 的本地路径及来源和再分发信息。
 
 ## 参考图再生成
 
-默认仅提取视觉语言并再生成适合底层画布的 hero/texture；保留原图在本地，避免把低对比度或隐私内容机械复制到阅读区。
+默认仅提取视觉语言后重新生成适合底层画布的 hero/texture；保留原图在本地，避免把低对比度或隐私内容机械复制到阅读区。
 
 ## 原图直用门禁
 
-只有用户明确要求直用原图时才可采用，并记录版权、隐私与再分发风险；否则不直用原图。
+原图直用必须取得单独授权，并在用户明确要求时记录版权、隐私与再分发风险；否则不直用原图。
 
 ## ThemeBrief
 

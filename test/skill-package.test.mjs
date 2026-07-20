@@ -141,3 +141,31 @@ test("ships the license and notice required by the adapted CodeDrobe files", asy
   assert.match(notices, /third_party\/codedrobe\/LICENSE/);
   assert.match(notices, /third_party\/codedrobe\/NOTICE/);
 });
+
+test("documents all canonical themes and limits CC0 to declared preset assets", async () => {
+  const source = await read("references/theme-sources.md");
+  for (const [id, name] of [
+    ["sakura-glass", "樱花琉璃"],
+    ["cloud-paper", "云岚纸境"],
+    ["amber-study", "琉璃书房"],
+    ["celadon-coast", "青瓷海岸"],
+    ["forest-tea", "森系茶园"],
+    ["midnight-neon", "午夜霓虹"],
+    ["moon-ink", "月下墨境"],
+    ["nebula-aurora", "星云极光"],
+    ["obsidian-gold", "黑曜鎏金"],
+    ["deep-sea-glow", "深海微光"],
+  ]) {
+    assert.match(source, new RegExp(id));
+    assert.match(source, new RegExp(name));
+  }
+  assert.match(source, /六个旧 preset.*仅兼容/);
+  assert.match(source, /默认.*重新生成/);
+  assert.match(source, /直用.*单独授权/);
+
+  const notices = await read("THIRD_PARTY_NOTICES.md");
+  assert.match(notices, /assets\/presets\/\*\/\{hero\.png,texture\.png,preview\.webp\}/);
+  assert.match(notices, /license\.json/);
+  assert.match(notices, /CC0-1\.0/);
+  assert.match(notices, /不能.*代码许可证/);
+});
