@@ -1,17 +1,47 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { access, copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { runCli } from "../src/cli.mjs";
+import { validateContract } from "../src/contracts.mjs";
+import * as referenceAssets from "../src/reference-assets.mjs";
 import { createOperationStore } from "../src/receipts.mjs";
 import { createThemeBrief } from "../src/theme-brief.mjs";
 import { resolveThemePackAssets } from "../src/theme-library.mjs";
+import { createWorkBuddyThemeProject } from "../src/theme-project.mjs";
 
 const presetIds = ["aurora", "cyber", "galaxy", "neon", "sakura", "summer"];
+
+function validReferenceBrief(imagePath) {
+  return {
+    schemaVersion: 1,
+    id: "reference",
+    displayName: "Reference",
+    description: "Locally regenerated reference theme",
+    version: "1.0.0",
+    mode: "light",
+    keywords: [],
+    colors: {
+      background: "#FFF8FA", surface: "#FFFDFE", surfaceStrong: "#FFFFFF",
+      sidebar: "#F9EAF0", text: "#35272D", muted: "#745D67", accent: "#C14773",
+      accentSoft: "#F5D7E2", border: "#E4B5C6", shadow: "#4B263226",
+    },
+    appearance: {
+      fontFamily: "system-ui", radius: 16, surfaceOpacity: 0.86, blur: 18,
+      motion: "reduced-safe",
+    },
+    assets: { hero: null, texture: null, preview: null },
+    contrast: { text: 14.01, muted: 5.92, control: 4.69, focus: 4.69 },
+    source: {
+      type: "image", imagePath, palette: ["#C14773"], regenerationRequired: true,
+    },
+    license: { spdx: "NOASSERTION", redistribution: false },
+  };
+}
 
 function testDependencies() {
   const operation = {
@@ -76,10 +106,7 @@ async function runReferencePrepare({ reference, hero, texture }) {
   const dependencies = testDependencies();
   let projectCalls = 0;
   let projectInput = null;
-  dependencies.createThemeBrief = async () => ({
-    id: "reference", displayName: "Reference", mode: "light", colors: {},
-    source: { type: "image", imagePath: reference, regenerationRequired: true },
-  });
+  dependencies.createThemeBrief = async () => validReferenceBrief(reference);
   dependencies.createWorkBuddyThemeProject = async (input) => {
     projectCalls += 1;
     projectInput = input;
@@ -444,16 +471,14 @@ test("blocks a reference image until a separately generated final hero is suppli
 
 test("passes only an explicit generated hero for a reference-image theme", async () => {
   const dependencies = testDependencies();
-  dependencies.assertDistinctReferenceAssets = async () => [];
+  dependencies.stageDistinctReferenceAssets = async () => ({
+    directory: "D:\\staging\\reference-assets",
+    assets: [{ role: "hero", path: "D:\\staging\\reference-assets\\hero.png" }],
+    cleanup: async () => {},
+  });
   let briefInput = null;
   let projectInput = null;
-  const brief = {
-    id: "sakura",
-    displayName: "樱花",
-    mode: "light",
-    colors: {},
-    source: { type: "image", regenerationRequired: true },
-  };
+  const brief = validReferenceBrief("D:\\private\\reference.png");
   dependencies.createThemeBrief = async (input) => {
     briefInput = input;
     return brief;
@@ -481,8 +506,9 @@ test("passes only an explicit generated hero for a reference-image theme", async
 
   assert.equal(result.exitCode, 0);
   assert.deepEqual(briefInput, { imagePath: "D:\\private\\reference.png" });
-  assert.deepEqual(projectInput.brief, brief);
-  assert.equal(projectInput.heroImage, "D:\\generated\\hero.png");
+  assert.equal(projectInput.brief.source.type, "generated-image");
+  assert.equal(projectInput.brief.source.imagePath, undefined);
+  assert.equal(projectInput.heroImage, "D:\\staging\\reference-assets\\hero.png");
   assert.notEqual(projectInput.heroImage, briefInput.imagePath);
 });
 
@@ -602,8 +628,90 @@ test("accepts genuinely regenerated final assets with different content", async 
     const { result, projectCalls, projectInput } = await runReferencePrepare({ reference, hero, texture });
     assert.equal(result.exitCode, 0);
     assert.equal(projectCalls, 1);
+    assert.equal(projectInput.brief.source.type, "generated-image");
     assert.equal(projectInput.brief.source.imagePath, undefined);
     assert.doesNotMatch(JSON.stringify(projectInput), new RegExp(reference.replace(/[\\.^$*+?()[\]{}|]/g, "\\$&"), "i"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("snapshots final assets before generator use so replacing the original cannot leak the reference", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-reference-race-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const output = join(root, "output");
+  const referenceBytes = Buffer.from("private reference bytes");
+  const generatedBytes = Buffer.from("independently generated hero bytes");
+  let stageDirectory = null;
+  let generatorInput = null;
+  try {
+    await writeFile(reference, referenceBytes);
+    await writeFile(hero, generatedBytes);
+    const originalBrief = validReferenceBrief(reference);
+    assert.deepEqual(validateContract("theme-brief", originalBrief), { valid: true, errors: [] });
+
+    const dependencies = testDependencies();
+    dependencies.createThemeBrief = async () => originalBrief;
+    dependencies.stageDistinctReferenceAssets = async (input) => {
+      assert.equal(typeof referenceAssets.stageDistinctReferenceAssets, "function");
+      const staged = await referenceAssets.stageDistinctReferenceAssets(input);
+      stageDirectory = staged.directory;
+      await writeFile(hero, referenceBytes);
+      return staged;
+    };
+    dependencies.createWorkBuddyThemeProject = async (input) => {
+      generatorInput = input;
+      return createWorkBuddyThemeProject(input);
+    };
+
+    const result = await runCli([
+      "prepare", "--software", "workbuddy", "--image", reference,
+      "--hero-image", hero, "--output", output, "--json",
+    ], dependencies);
+
+    assert.equal(result.exitCode, 0);
+    assert.ok(stageDirectory);
+    assert.notEqual(generatorInput.heroImage, hero);
+    assert.equal(resolve(generatorInput.heroImage).startsWith(resolve(stageDirectory)), true);
+    assert.equal(generatorInput.brief.source.type, "generated-image");
+    assert.deepEqual(validateContract("theme-brief", generatorInput.brief), { valid: true, errors: [] });
+    assert.doesNotMatch(JSON.stringify(generatorInput), new RegExp(reference.replace(/[\\.^$*+?()[\]{}|]/g, "\\$&"), "i"));
+    assert.deepEqual(await readFile(join(output, "assets", "hero.png")), generatedBytes);
+    await assert.rejects(access(stageDirectory), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("cleans the exclusive staging directory when project generation fails", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-reference-cleanup-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  let stageDirectory = null;
+  try {
+    await writeFile(reference, "reference bytes");
+    await writeFile(hero, "different hero bytes");
+    const dependencies = testDependencies();
+    dependencies.createThemeBrief = async () => validReferenceBrief(reference);
+    dependencies.stageDistinctReferenceAssets = async (input) => {
+      assert.equal(typeof referenceAssets.stageDistinctReferenceAssets, "function");
+      const staged = await referenceAssets.stageDistinctReferenceAssets(input);
+      stageDirectory = staged.directory;
+      return staged;
+    };
+    dependencies.createWorkBuddyThemeProject = async () => {
+      throw new Error("synthetic generator failure");
+    };
+
+    const result = await runCli([
+      "prepare", "--software", "workbuddy", "--image", reference,
+      "--hero-image", hero, "--output", join(root, "output"), "--json",
+    ], dependencies);
+
+    assert.equal(result.exitCode, 1);
+    assert.ok(stageDirectory);
+    await assert.rejects(access(stageDirectory), { code: "ENOENT" });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

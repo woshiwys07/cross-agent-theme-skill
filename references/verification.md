@@ -28,7 +28,9 @@
 
 每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。每个阶段、每个 canonical page 都必须分别记录 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1），所以两个阶段合计 54 个唯一对比度结果。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
 
-证据不是裸路径：visual screenshot 使用 `{path, sha256, mediaType}`，其他证据与 receipt 使用 `{path, sha256}`。整份 AcceptanceReport 共享一个全局 path/hash 索引，technical、visual、interaction、contrast 和 receipts 之间也不得重复；坚持一证据一 artifact，不能用同一文件、同一内容副本或不同声明重复填满矩阵。本版本不建立采集关联抽象；确需表达关联时应先升级合同，而不是复用 artifact。
+证据不是裸路径：visual screenshot 使用 `{path, sha256, mediaType}`，其他证据与 receipt 使用 `{path, sha256}`。所有 path 必须是严格可移植的 canonical 相对路径：仅允许 `/` 分隔的小写 ASCII 安全片段，每段以字母或数字开头和结尾，中间只允许 `[a-z0-9._-]`；拒绝绝对路径、drive/UNC、反斜杠、空片段、`.`、`..`、大小写别名和尾斜杠。合同不做隐式 normalize，schema 与共享语义校验使用同一规则，去重索引只接收通过该规则的 canonical 值。
+
+整份 AcceptanceReport 共享一个全局 canonical path/hash 索引，technical、visual、interaction、contrast 和 receipts 之间也不得重复；坚持一证据一 artifact，不能用同一文件、同一内容副本或不同声明重复填满矩阵。本版本不建立采集关联抽象；确需表达关联时应先升级合同，而不是复用 artifact。
 
 直接使用 raw JSON Schema/Ajv 只验证结构，不是完整语义入口；仓库内必须调用 `validateContract("acceptance-report", value)` 或 CLI，使语义键唯一性、跨阶段矩阵、attempt 成对顺序和终态一致性同时生效。`buildAcceptanceReport()` 复用同一语义校验，不能另写一套较宽松规则。
 
@@ -37,6 +39,8 @@
 ## 截图
 
 每个适用页面都要用真实截图核对视觉变化、文字、输入、滚动、焦点、菜单和溢出。截图只能短暂进入 Agent 独占、受信任的临时目录；落盘前清理 DOM 证据，验收后默认删除，具体门禁见 [safety.md](safety.md)。
+
+参考图生成的最终 hero/texture 也使用独立 staging，但边界与截图不同：必须从已打开的最终资产句柄直接生成内容快照并完成散列，再把 staged 普通文件交给 generator；不能从已经校验后又可能被替换的用户原路径读取。成功和失败路径都必须验证临时目录已清理。
 
 ## 输入但不发送
 

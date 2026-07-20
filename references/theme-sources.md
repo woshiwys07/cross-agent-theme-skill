@@ -29,7 +29,9 @@
 
 ## 参考图再生成
 
-`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。任何复制或主题 generator 调用前，CLI 会把全部最终资产放入统一列表，与参考图逐项执行 realpath、可用时的 dev/ino 文件身份和流式 SHA-256 内容校验。最终资产若是参考图的同路径、symlink、hardlink 或逐字节相同副本，均以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝；参考路径不会传给 generator。
+`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。CLI 会同时打开参考图与全部最终资产，从已打开的 reference 句柄取得 realpath、可用时的 dev/ino 身份和流式 SHA-256；再从同一个已打开的最终资产句柄边散列边写入进程独占 staging 快照。最终资产若是参考图的同路径、symlink、hardlink 或逐字节相同副本，均删除 staging 并以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝。
+
+generator 只接收完成写入的 staged hero/texture，以及合同有效的 `source.type="generated-image"` ThemeBrief；该对象保留 palette 和生成器声明，但不含参考图 `imagePath`。CLI 在 generator/prepare 结束后以 `finally` 清理 staging，因此不会出现“校验原路径后再从已被替换的原路径复制”的窗口。
 
 ## 原图直用门禁
 
@@ -37,4 +39,4 @@
 
 ## ThemeBrief
 
-ThemeBrief 还必须含明暗模式、背景/阅读面/侧栏/文字/强调色/边框/阴影，以及正文至少 4.5:1、控件边界与焦点至少 3:1 的对比度结果。
+ThemeBrief 还必须含明暗模式、背景/阅读面/侧栏/文字/强调色/边框/阴影，以及正文至少 4.5:1、控件边界与焦点至少 3:1 的对比度结果。原始参考来源使用 `source.type="image"` 并记录 `imagePath`；完成安全再生成后，renderer/generator 使用独立且同样通过 ThemeBrief 合同的 `source.type="generated-image"`，不得通过删除必填字段伪装原 ThemeBrief。

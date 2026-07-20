@@ -550,6 +550,46 @@ test("requires nonblank acceptance identities and boundaries", async () => {
   assert.equal(validateContract("acceptance-report", blankBoundary).valid, false);
 });
 
+test("requires one strict portable canonical relative path for every evidence artifact and receipt", () => {
+  const reviewerAlias = activeAcceptanceReport();
+  reviewerAlias.results.technical[0].evidence.path = "evidence/shared.json";
+  reviewerAlias.results.visual[0].screenshot.path = "evidence/./shared.json";
+  let result = validateContract("acceptance-report", reviewerAlias);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => (
+    error.code === "ACCEPTANCE_ARTIFACT_PATH_INVALID" &&
+    error.path === "$.results.visual[0].path"
+  )));
+
+  const invalidPaths = [
+    "Evidence/shared.json",
+    "evidence\\shared.json",
+    "../shared.json",
+    "/evidence/shared.json",
+    "C:/evidence/shared.json",
+    "//server/share/shared.json",
+    "evidence//shared.json",
+    "evidence/shared.json/",
+  ];
+  for (const path of invalidPaths) {
+    const report = activeAcceptanceReport();
+    report.receipts.finalVerify.path = path;
+    result = validateContract("acceptance-report", report);
+    assert.equal(result.valid, false, path);
+    assert.ok(result.errors.some((error) => (
+      error.code === "ACCEPTANCE_ARTIFACT_PATH_INVALID" &&
+      error.path === "$.receipts.finalVerify.path"
+    )), path);
+  }
+
+  const canonical = activeAcceptanceReport();
+  canonical.receipts.finalVerify.path = "evidence/final/final-verify.json";
+  canonical.receipts.finalVerify.sha256 = createHash("sha256")
+    .update(canonical.receipts.finalVerify.path)
+    .digest("hex");
+  assert.deepEqual(validateContract("acceptance-report", canonical), { valid: true, errors: [] });
+});
+
 test("rejects Unicode format-only acceptance strings without rejecting real text", async () => {
   const active = activeAcceptanceReport();
   const formatOnlyCases = [
@@ -571,8 +611,12 @@ test("rejects Unicode format-only acceptance strings without rejecting real text
   realText.provider.id = "提供方-1";
   realText.theme.source = "主题库";
   realText.knownBoundaries = ["Windows 原生标题栏"];
-  realText.receipts.apply.path = "证据/apply.json";
-  realText.results.technical[0].evidence.path = "证据/compatible.json";
+  realText.receipts.apply.path = "evidence/apply.json";
+  realText.results.technical[0].evidence.path = "evidence/compatible.json";
+  realText.receipts.apply.sha256 = createHash("sha256").update(realText.receipts.apply.path).digest("hex");
+  realText.results.technical[0].evidence.sha256 = createHash("sha256")
+    .update(realText.results.technical[0].evidence.path)
+    .digest("hex");
   assert.deepEqual(validateContract("acceptance-report", realText), { valid: true, errors: [] });
 });
 

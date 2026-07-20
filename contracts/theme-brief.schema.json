@@ -84,6 +84,14 @@
             "generator": { "$ref": "#/$defs/nonBlank" }
           },
           "anyOf": [{ "required": ["preset"] }, { "required": ["generator"] }]
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "palette", "generator"],
+          "properties": {
+            "type": { "const": "generated-image" },
+            "palette": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/opaqueColor" } },
+            "generator": { "$ref": "#/$defs/nonBlank" }
+          }
         }
       ]
     },

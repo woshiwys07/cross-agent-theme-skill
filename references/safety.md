@@ -20,6 +20,12 @@
 - 截图只能写入本次 Agent 独占、受信任且不会被其他进程替换的临时目录。调用 `removeTransientScreenshots(files, { trustedRoot })` 时必须显式传入该临时目录作为 `trustedRoot`；函数只接收根目录内的明确图片文件列表，不接收根目录本身、外部路径、其他扩展名、glob、递归枚举、符号链接或 junction。所有目标完成两遍校验后才允许删除，避免部分删除。
 - 截图默认删除：验收结束调用清理函数且不设置 `retainApproved:true`。只有用户明确批准保留时才可保留脱敏副本；不得把真实聊天截图、receipt、日志或 AcceptanceReport 提交到公共仓库。
 
+## 参考资产 staging 边界
+
+- 参考图工作流会先同时打开 reference 与全部最终 hero/texture 的 `FileHandle`，再从 reference 句柄取得身份和内容快照。每个最终资产必须从同一个已打开句柄一边计算 SHA-256、一边写入 Agent/进程独占临时目录中的固定安全文件名；不得先校验路径、关闭文件，再从原路径复制。
+- staging 目录必须由进程独占创建且自身不是 symlink/junction，staged 结果必须是普通文件。若 reference 与任何最终资产同路径、同文件身份或同内容，立即删除整个 staging 并拒绝。
+- generator 只接收写完的 staged 路径与不含 `imagePath` 的 `generated-image` ThemeBrief。无论 generator 或 Provider prepare 成功还是失败，CLI 都必须在 `finally` 中删除 staging；用户原始 hero/texture 路径不会在校验后再次进入 generator。
+
 ## 输入与外部动作禁令
 
 - 输入探针只能“输入但不发送”，检查后必须全选并清空；不得按发送快捷键。

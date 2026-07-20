@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { readAndValidateContract } from "./contracts.mjs";
+import { assertContract, readAndValidateContract } from "./contracts.mjs";
 import { ThemeSkillError } from "./errors.mjs";
 import { createCodeDrobeProvider } from "./providers/codedrobe.mjs";
 import { createTraeVsixProvider } from "./providers/trae-vsix.mjs";
 import { createOperationStore } from "./receipts.mjs";
-import { assertDistinctReferenceAssets } from "./reference-assets.mjs";
+import { stageDistinctReferenceAssets } from "./reference-assets.mjs";
 import { loadRegistry, resolveSoftware } from "./registry.mjs";
 import {
   createThemeBrief,
@@ -101,7 +101,8 @@ const DEFAULT_DEPENDENCIES = {
   createTraeThemeProject,
   createTraeWorkThemeProject,
   createOperationStore,
-  assertDistinctReferenceAssets,
+  assertContract,
+  stageDistinctReferenceAssets,
   provider: codedrobeProvider,
   providers: {
     codedrobe: codedrobeProvider,
@@ -175,11 +176,29 @@ function themeInput(flags) {
   );
 }
 
-function briefWithoutReferencePath(brief) {
+function generatedAssetPath(role, filename) {
+  const extension = extname(filename).toLocaleLowerCase();
+  return `assets/${role}${extension}`;
+}
+
+function generatedImageBrief(brief, { heroImage, textureImage }) {
   if (brief?.source?.type !== "image") return brief;
-  const source = { ...brief.source };
-  delete source.imagePath;
-  return { ...brief, source };
+  return {
+    ...brief,
+    assets: {
+      ...brief.assets,
+      hero: heroImage ? generatedAssetPath("hero", heroImage) : brief.assets?.hero ?? null,
+      texture: textureImage
+        ? generatedAssetPath("texture", textureImage)
+        : brief.assets?.texture ?? null,
+      preview: brief.assets?.preview ?? null,
+    },
+    source: {
+      type: "generated-image",
+      palette: brief.source.palette,
+      generator: "local-reference-regeneration",
+    },
+  };
 }
 
 export async function runCli(argv, suppliedDependencies = {}) {
@@ -240,8 +259,9 @@ export async function runCli(argv, suppliedDependencies = {}) {
           if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
         }
       }
-      const heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
-      const textureImage = flags.texture ?? packAssets?.texture ?? null;
+      let heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
+      let textureImage = flags.texture ?? packAssets?.texture ?? null;
+      let stagedReferenceAssets = null;
       if (brief.source?.type === "image" && brief.source.regenerationRequired === true) {
         const referenceImage = brief.source.imagePath ?? flags.image;
         if (!heroImage) {
@@ -250,7 +270,8 @@ export async function runCli(argv, suppliedDependencies = {}) {
             "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
           );
         }
-        await dependencies.assertDistinctReferenceAssets({
+        dependencies.assertContract("theme-brief", brief);
+        stagedReferenceAssets = await dependencies.stageDistinctReferenceAssets({
           referencePath: referenceImage,
           finalAssets: [
             { role: "hero", path: heroImage },
@@ -258,56 +279,67 @@ export async function runCli(argv, suppliedDependencies = {}) {
           ],
         });
       }
-      const generatorBrief = briefWithoutReferencePath(brief);
-      const outputDirectory = resolve(
-        flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
-      );
-      let project;
-      let themeFile;
-      let prepared;
-      if (provider.id === "codedrobe" && appId === "workbuddy") {
-        project = await dependencies.createWorkBuddyThemeProject({
-          brief: generatorBrief,
-          outputDir: outputDirectory,
-          heroImage,
-          textureImage,
-        });
-        themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
-        prepared = await provider.prepare({
-          manifestPath: project.manifestPath,
-          outputFile: themeFile,
-          force: true,
-        });
-      } else if (provider.id === "codedrobe" && appId === "traework") {
-        project = await dependencies.createTraeWorkThemeProject({
-          brief: generatorBrief,
-          outputDir: outputDirectory,
-          heroImage,
-          textureImage,
-        });
-        themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
-        prepared = await provider.prepare({
-          manifestPath: project.manifestPath,
-          outputFile: themeFile,
-          force: true,
-        });
-      } else if (provider.id === "trae-vsix" && appId === "trae-solo-cn") {
-        project = await dependencies.createTraeThemeProject({
-          brief: generatorBrief,
-          outputDir: outputDirectory,
-        });
-        themeFile = join(outputDirectory, `${brief.id}.vsix`);
-        prepared = await provider.prepare({
-          projectDir: project.projectDir,
-          outputFile: themeFile,
-        });
-      } else {
-        throw new ThemeSkillError("TARGET_NOT_IMPLEMENTED", "目标 Provider 尚未实现主题生成。");
+      try {
+        if (stagedReferenceAssets) {
+          heroImage = stagedReferenceAssets.assets.find((asset) => asset.role === "hero")?.path ?? null;
+          textureImage = stagedReferenceAssets.assets.find((asset) => asset.role === "texture")?.path ?? null;
+        }
+        const generatorBrief = generatedImageBrief(brief, { heroImage, textureImage });
+        if (brief.source?.type === "image") {
+          dependencies.assertContract("theme-brief", generatorBrief);
+        }
+        const outputDirectory = resolve(
+          flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
+        );
+        let project;
+        let themeFile;
+        let prepared;
+        if (provider.id === "codedrobe" && appId === "workbuddy") {
+          project = await dependencies.createWorkBuddyThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+            heroImage,
+            textureImage,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
+          prepared = await provider.prepare({
+            manifestPath: project.manifestPath,
+            outputFile: themeFile,
+            force: true,
+          });
+        } else if (provider.id === "codedrobe" && appId === "traework") {
+          project = await dependencies.createTraeWorkThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+            heroImage,
+            textureImage,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
+          prepared = await provider.prepare({
+            manifestPath: project.manifestPath,
+            outputFile: themeFile,
+            force: true,
+          });
+        } else if (provider.id === "trae-vsix" && appId === "trae-solo-cn") {
+          project = await dependencies.createTraeThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.vsix`);
+          prepared = await provider.prepare({
+            projectDir: project.projectDir,
+            outputFile: themeFile,
+          });
+        } else {
+          throw new ThemeSkillError("TARGET_NOT_IMPLEMENTED", "目标 Provider 尚未实现主题生成。");
+        }
+        return {
+          exitCode: 0,
+          value: { brief, project, themeFile: prepared.data.output, provider: prepared },
+        };
+      } finally {
+        await stagedReferenceAssets?.cleanup();
       }
-      return {
-        exitCode: 0,
-        value: { brief, project, themeFile: prepared.data.output, provider: prepared },
-      };
     }
 
     if (command === "inspect") {

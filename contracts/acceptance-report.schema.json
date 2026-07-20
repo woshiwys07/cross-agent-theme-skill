@@ -11,17 +11,21 @@
   ],
   "$defs": {
     "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "artifactPath": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)*$"
+    },
     "evidencePath": {
       "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
       "properties": {
-        "path": { "$ref": "#/$defs/nonBlank" },
+        "path": { "$ref": "#/$defs/artifactPath" },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
       }
     },
     "imageEvidence": {
       "type": "object", "additionalProperties": false, "required": ["path", "sha256", "mediaType"],
       "properties": {
-        "path": { "$ref": "#/$defs/nonBlank" },
+        "path": { "$ref": "#/$defs/artifactPath" },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "mediaType": { "enum": ["image/png", "image/jpeg", "image/webp"] }
       }

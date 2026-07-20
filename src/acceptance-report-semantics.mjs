@@ -42,6 +42,12 @@ function issue(code, path, message) {
   return { code, path, message };
 }
 
+const CANONICAL_ARTIFACT_PATH = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:\/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)*$/;
+
+function canonicalArtifactPath(value) {
+  return typeof value === "string" && CANONICAL_ARTIFACT_PATH.test(value) ? value : null;
+}
+
 function isNonblank(value) {
   return typeof value === "string" && value.replace(/[\s\p{Cf}]/gu, "").length > 0;
 }
@@ -161,7 +167,7 @@ function validatePassedResults(report, errors) {
       const evidence = kind === "visual" ? item?.screenshot : item?.evidence;
       if (
         !evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
-        !isNonblank(evidence.path) || !/^[0-9a-f]{64}$/.test(evidence.sha256 ?? "") ||
+        canonicalArtifactPath(evidence.path) === null || !/^[0-9a-f]{64}$/.test(evidence.sha256 ?? "") ||
         (kind === "visual" && !["image/png", "image/jpeg", "image/webp"].includes(evidence.mediaType))
       ) {
         errors.push(issue(
@@ -257,7 +263,7 @@ function validateReceipts(report, expected, errors) {
     actual.join(",") !== wanted.join(",") ||
     wanted.some((key) => (
       !receipts[key] || typeof receipts[key] !== "object" || Array.isArray(receipts[key]) ||
-      !isNonblank(receipts[key].path) || !/^[0-9a-f]{64}$/.test(receipts[key].sha256 ?? "")
+      canonicalArtifactPath(receipts[key].path) === null || !/^[0-9a-f]{64}$/.test(receipts[key].sha256 ?? "")
     ))
   ) {
     errors.push(issue(
@@ -289,14 +295,21 @@ function validateArtifactUniqueness(report, errors) {
     if (!artifact.value || typeof artifact.value !== "object" || Array.isArray(artifact.value)) {
       continue;
     }
-    if (isNonblank(artifact.value.path)) {
-      if (paths.has(artifact.value.path)) {
+    const canonicalPath = canonicalArtifactPath(artifact.value.path);
+    if (artifact.value.path !== undefined && canonicalPath === null) {
+      errors.push(issue(
+        "ACCEPTANCE_ARTIFACT_PATH_INVALID", `${artifact.location}.path`,
+        "artifact path 必须是仅含小写 ASCII 安全片段并使用 / 分隔的 canonical 相对路径。",
+      ));
+    }
+    if (canonicalPath !== null) {
+      if (paths.has(canonicalPath)) {
         errors.push(issue(
           "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${artifact.location}.path`,
           "整份 AcceptanceReport 中每个证据和 receipt 必须使用独立 artifact path。",
         ));
       }
-      paths.add(artifact.value.path);
+      paths.add(canonicalPath);
     }
     if (/^[0-9a-f]{64}$/.test(artifact.value.sha256 ?? "")) {
       if (hashes.has(artifact.value.sha256)) {
