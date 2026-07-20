@@ -132,6 +132,7 @@ async function readStableHandle(
     destination = null,
     afterReadChunk = null,
     captureBytes = false,
+    onCapturedBytes = null,
     maxBytes = MAX_THEME_ASSET_BYTES,
   } = {},
 ) {
@@ -143,23 +144,32 @@ async function readStableHandle(
     expectedStat: before,
     maxBytes,
   };
-  const baseline = await readBoundedHandle(asset.handle, options);
-  const snapshot = await readBoundedHandle(asset.handle, {
-    ...options,
-    destination,
-    afterReadChunk,
-    captureBytes,
-  });
-  const verification = await readBoundedHandle(asset.handle, options);
-  if (baseline.sha256 !== snapshot.sha256 || verification.sha256 !== snapshot.sha256) {
-    throw changedDuringRead(asset, before, verification.stat, verification.size);
+  let snapshot = null;
+  let bytesTransferred = false;
+  try {
+    const baseline = await readBoundedHandle(asset.handle, options);
+    snapshot = await readBoundedHandle(asset.handle, {
+      ...options,
+      destination,
+      afterReadChunk,
+      captureBytes,
+      onCapturedBytes,
+    });
+    const verification = await readBoundedHandle(asset.handle, options);
+    if (baseline.sha256 !== snapshot.sha256 || verification.sha256 !== snapshot.sha256) {
+      throw changedDuringRead(asset, before, verification.stat, verification.size);
+    }
+    const result = {
+      size: snapshot.size,
+      sha256: snapshot.sha256,
+      identity: snapshot.identity,
+      ...(snapshot.bytes ? { bytes: snapshot.bytes } : {}),
+    };
+    bytesTransferred = true;
+    return result;
+  } finally {
+    if (snapshot?.bytes && !bytesTransferred) snapshot.bytes.fill(0);
   }
-  return {
-    size: snapshot.size,
-    sha256: snapshot.sha256,
-    identity: snapshot.identity,
-    ...(snapshot.bytes ? { bytes: snapshot.bytes } : {}),
-  };
 }
 
 function stagedFormat(asset, allowedRoles = STAGED_ROLES) {
@@ -210,38 +220,48 @@ async function snapshotHandle(asset, directory, dependencies, outputRole = asset
   const format = stagedFormat({ ...asset, role: outputRole }, allowedRoles);
   const name = `${outputRole}${format.extension}`;
   const filename = join(directory, name);
-  const output = await open(filename, "wx", 0o600);
-  let streamed;
+  let streamed = null;
+  let bytesTransferred = false;
   try {
-    streamed = await readStableHandle(asset, {
-      destination: output,
-      afterReadChunk: dependencies.afterReadChunk,
-      captureBytes: outputRole === "reference",
-      maxBytes: dependencies.maxAssetBytes,
-    });
-    await output.sync();
+    const output = await open(filename, "wx", 0o600);
+    try {
+      streamed = await readStableHandle(asset, {
+        destination: output,
+        afterReadChunk: dependencies.afterReadChunk,
+        captureBytes: outputRole === "reference",
+        onCapturedBytes: outputRole === "reference"
+          ? dependencies.onReferenceBytesCaptured
+          : null,
+        maxBytes: dependencies.maxAssetBytes,
+      });
+      await output.sync();
+    } finally {
+      await output.close();
+    }
+    await dependencies.afterStagedFileClosed?.({ role: outputRole, path: filename });
+    const actual = await inspectStagedFile(filename, outputRole, streamed.size, dependencies);
+    if (actual.sha256 !== streamed.sha256) {
+      throw new ThemeSkillError(
+        "REFERENCE_ASSET_STAGING_MISMATCH",
+        "关闭后的 staging 文件与流式快照不一致。",
+        { role: outputRole, path: filename },
+      );
+    }
+    const result = {
+      role: outputRole,
+      path: filename,
+      name,
+      mediaType: format.mediaType,
+      size: actual.size,
+      sha256: actual.sha256,
+      identity: streamed.identity,
+      ...(streamed.bytes ? { bytes: streamed.bytes } : {}),
+    };
+    bytesTransferred = true;
+    return result;
   } finally {
-    await output.close();
+    if (streamed?.bytes && !bytesTransferred) streamed.bytes.fill(0);
   }
-  await dependencies.afterStagedFileClosed?.({ role: outputRole, path: filename });
-  const actual = await inspectStagedFile(filename, outputRole, streamed.size, dependencies);
-  if (actual.sha256 !== streamed.sha256) {
-    throw new ThemeSkillError(
-      "REFERENCE_ASSET_STAGING_MISMATCH",
-      "关闭后的 staging 文件与流式快照不一致。",
-      { role: outputRole, path: filename },
-    );
-  }
-  return {
-    role: outputRole,
-    path: filename,
-    name,
-    mediaType: format.mediaType,
-    size: actual.size,
-    sha256: actual.sha256,
-    identity: streamed.identity,
-    ...(streamed.bytes ? { bytes: streamed.bytes } : {}),
-  };
 }
 
 function selectedFinalAssets(finalAssets) {
@@ -303,6 +323,7 @@ function dependenciesWithDefaults(supplied) {
     removeDirectory: rm,
     afterReadChunk: null,
     afterStagedFileClosed: null,
+    onReferenceBytesCaptured: null,
     maxAssetBytes: MAX_THEME_ASSET_BYTES,
     ...supplied,
   };
@@ -312,6 +333,7 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
   const dependencies = dependenciesWithDefaults(supplied);
   let directory = null;
   let referenceInput = null;
+  let unownedReferenceBytes = null;
   try {
     referenceInput = await openInput(referencePath, "reference");
     directory = await dependencies.createStagingDirectory(
@@ -328,6 +350,7 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
       "reference",
     );
     const { bytes: verifiedReferenceBytes, ...referenceSnapshot } = capturedReference;
+    unownedReferenceBytes = verifiedReferenceBytes;
     const referenceOriginal = {
       path: referenceInput.path,
       canonical: referenceInput.canonical,
@@ -337,9 +360,9 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
     directory = null;
     let cleaned = false;
     let inflight = null;
-    let referenceBytes = verifiedReferenceBytes;
+    let referenceBytes = unownedReferenceBytes;
 
-    return {
+    const session = {
       directory: stagingDirectory,
       reference: publicMetadata(referenceSnapshot),
       takeReferenceBytes() {
@@ -409,6 +432,8 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
         return inflight;
       },
     };
+    unownedReferenceBytes = null;
+    return session;
   } catch (error) {
     if (directory) {
       await removeStagingRoot(directory, dependencies.removeDirectory, error);
@@ -418,6 +443,7 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
       cause: error?.code ?? error?.message,
     });
   } finally {
+    unownedReferenceBytes?.fill(0);
     await referenceInput?.handle.close().catch(() => {});
   }
 }

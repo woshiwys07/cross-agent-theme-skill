@@ -121,6 +121,45 @@ test("uses pixels from a reference image", async () => {
   }
 });
 
+test("clears its owned palette copy after successful decoding without clearing caller bytes", async () => {
+  const callerBytes = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: "#E56B9F" },
+  }).png().toBuffer();
+  const expectedCallerBytes = Buffer.from(callerBytes);
+  let ownedBytes = null;
+
+  const brief = await createThemeBrief({
+    imagePath: "source-description-only.png",
+    imageBytes: callerBytes,
+  }, {
+    onOwnedPaletteBytes: (bytes) => { ownedBytes = bytes; },
+  });
+
+  assert.equal(brief.source.imagePath, "source-description-only.png");
+  assert.deepEqual(callerBytes, expectedCallerBytes);
+  assert.ok(ownedBytes);
+  assert.notStrictEqual(ownedBytes, callerBytes);
+  assert.equal(ownedBytes.every((value) => value === 0), true);
+});
+
+test("clears its owned palette copy when image decoding fails", async () => {
+  const callerBytes = Buffer.from("not a valid image");
+  const expectedCallerBytes = Buffer.from(callerBytes);
+  let ownedBytes = null;
+
+  await assert.rejects(createThemeBrief({
+    imagePath: "invalid-source.png",
+    imageBytes: callerBytes,
+  }, {
+    onOwnedPaletteBytes: (bytes) => { ownedBytes = bytes; },
+  }), { code: "IMAGE_READ_FAILED" });
+
+  assert.deepEqual(callerBytes, expectedCallerBytes);
+  assert.ok(ownedBytes);
+  assert.notStrictEqual(ownedBytes, callerBytes);
+  assert.equal(ownedBytes.every((value) => value === 0), true);
+});
+
 test("does not pretend to understand an unknown style description", async () => {
   await assert.rejects(createThemeBrief({ description: "完全没有预设关键词" }), {
     code: "THEME_DESCRIPTION_UNRESOLVED",

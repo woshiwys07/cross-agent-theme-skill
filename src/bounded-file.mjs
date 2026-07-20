@@ -73,6 +73,7 @@ export async function readBoundedHandle(handle, {
   destination = null,
   afterReadChunk = null,
   captureBytes = false,
+  onCapturedBytes = null,
   maxBytes = MAX_THEME_ASSET_BYTES,
   changedCode = "REFERENCE_ASSET_CHANGED_DURING_READ",
 } = {}) {
@@ -96,14 +97,41 @@ export async function readBoundedHandle(handle, {
 
   const hash = createHash("sha256");
   const buffer = Buffer.allocUnsafe(64 * 1024);
-  const captured = captureBytes ? Buffer.allocUnsafe(declaredSize) : null;
-  let position = 0;
-  while (position < declaredSize) {
-    const requested = Math.min(buffer.length, declaredSize - position);
-    const { bytesRead } = await handle.read(buffer, 0, requested, position);
-    if (!Number.isInteger(bytesRead) || bytesRead <= 0 || bytesRead > requested) {
-      const after = await handle.stat({ bigint: true });
-      throw changedError(changedCode, "主题资产在达到声明大小前提前结束。", {
+  const captured = captureBytes ? Buffer.alloc(declaredSize) : null;
+  let captureTransferred = false;
+  try {
+    if (captured) onCapturedBytes?.(captured);
+    let position = 0;
+    while (position < declaredSize) {
+      const requested = Math.min(buffer.length, declaredSize - position);
+      const { bytesRead } = await handle.read(buffer, 0, requested, position);
+      if (!Number.isInteger(bytesRead) || bytesRead <= 0 || bytesRead > requested) {
+        const after = await handle.stat({ bigint: true });
+        throw changedError(changedCode, "主题资产在达到声明大小前提前结束。", {
+          path,
+          role,
+          expectedSize: declaredSize,
+          actualSize: Number(after.size),
+          bytesRead: position,
+        });
+      }
+      const chunk = buffer.subarray(0, bytesRead);
+      hash.update(chunk);
+      if (captured) chunk.copy(captured, position);
+      if (destination) await writeAll(destination, chunk, position);
+      position += bytesRead;
+      await afterReadChunk?.({ role, path, bytesRead: position, expectedSize: declaredSize });
+    }
+
+    const probe = Buffer.allocUnsafe(1);
+    const probeResult = await handle.read(probe, 0, 1, declaredSize);
+    const after = await handle.stat({ bigint: true });
+    if (
+      probeResult?.bytesRead !== 0 ||
+      !stableStatsMatch(before, after) ||
+      (expectedStat && !stableStatsMatch(expectedStat, after))
+    ) {
+      throw changedError(changedCode, "主题资产在有界读取期间增长、缩短或元数据发生变化。", {
         path,
         role,
         expectedSize: declaredSize,
@@ -111,36 +139,17 @@ export async function readBoundedHandle(handle, {
         bytesRead: position,
       });
     }
-    const chunk = buffer.subarray(0, bytesRead);
-    hash.update(chunk);
-    if (captured) chunk.copy(captured, position);
-    if (destination) await writeAll(destination, chunk, position);
-    position += bytesRead;
-    await afterReadChunk?.({ role, path, bytesRead: position, expectedSize: declaredSize });
-  }
 
-  const probe = Buffer.allocUnsafe(1);
-  const probeResult = await handle.read(probe, 0, 1, declaredSize);
-  const after = await handle.stat({ bigint: true });
-  if (
-    probeResult?.bytesRead !== 0 ||
-    !stableStatsMatch(before, after) ||
-    (expectedStat && !stableStatsMatch(expectedStat, after))
-  ) {
-    throw changedError(changedCode, "主题资产在有界读取期间增长、缩短或元数据发生变化。", {
-      path,
-      role,
-      expectedSize: declaredSize,
-      actualSize: Number(after.size),
-      bytesRead: position,
-    });
+    const result = {
+      size: declaredSize,
+      sha256: hash.digest("hex"),
+      stat: after,
+      identity: fileIdentity(after),
+      ...(captured ? { bytes: captured } : {}),
+    };
+    captureTransferred = true;
+    return result;
+  } finally {
+    if (captured && !captureTransferred) captured.fill(0);
   }
-
-  return {
-    size: declaredSize,
-    sha256: hash.digest("hex"),
-    stat: after,
-    identity: fileIdentity(after),
-    ...(captured ? { bytes: captured } : {}),
-  };
 }

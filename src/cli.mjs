@@ -265,15 +265,15 @@ export async function runCli(argv, suppliedDependencies = {}) {
           });
           paletteBytes = referenceSession.takeReferenceBytes();
         }
-        const internalBriefInput = { ...briefInput };
-        if (paletteBytes) {
-          Object.defineProperty(internalBriefInput, "imageBytes", {
-            value: paletteBytes,
-            enumerable: false,
-          });
-        }
         let brief;
         try {
+          const internalBriefInput = { ...briefInput };
+          if (paletteBytes) {
+            Object.defineProperty(internalBriefInput, "imageBytes", {
+              value: paletteBytes,
+              enumerable: false,
+            });
+          }
           brief = await dependencies.createThemeBrief(internalBriefInput);
         } finally {
           paletteBytes?.fill(0);

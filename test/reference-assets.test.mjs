@@ -87,6 +87,30 @@ test("bounded reads stop at the declared size and reject a continuously growing 
   assert.equal(reads, 2);
 });
 
+test("zeroes an owned bounded capture when reading fails after allocation", async () => {
+  const root = await mkdtemp(join(tmpdir(), "reference-capture-failure-"));
+  const reference = join(root, "reference.png");
+  let handle = null;
+  let ownedBytes = null;
+  try {
+    await writeFile(reference, Buffer.alloc(128, 0x72));
+    handle = await open(reference, "r");
+    await assert.rejects(referenceAssets.readBoundedHandle(handle, {
+      path: reference,
+      role: "reference",
+      captureBytes: true,
+      onCapturedBytes: (bytes) => { ownedBytes = bytes; },
+      afterReadChunk: () => { throw new Error("synthetic post-allocation failure"); },
+    }), /synthetic post-allocation failure/);
+
+    assert.ok(ownedBytes);
+    assert.equal(ownedBytes.every((value) => value === 0), true);
+  } finally {
+    await handle?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("one reference session keeps the original snapshot hash for every reuse comparison", async () => {
   assert.equal(typeof referenceAssets.createReferenceAssetSession, "function");
   const root = await mkdtemp(join(tmpdir(), "reference-session-"));
@@ -94,13 +118,17 @@ test("one reference session keeps the original snapshot hash for every reuse com
   const hero = join(root, "hero.png");
   const originalBytes = Buffer.from("original private reference bytes");
   let session = null;
+  let capturedReferenceBytes = null;
   try {
     await writeFile(reference, originalBytes);
-    session = await referenceAssets.createReferenceAssetSession({ referencePath: reference });
+    session = await referenceAssets.createReferenceAssetSession({ referencePath: reference }, {
+      onReferenceBytesCaptured: (bytes) => { capturedReferenceBytes = bytes; },
+    });
     assert.notEqual(session.reference.path, reference);
     assert.equal(session.reference.sha256, sha256(originalBytes));
     assert.equal(Object.hasOwn(session.reference, "bytes"), false);
     const paletteBytes = session.takeReferenceBytes();
+    assert.strictEqual(paletteBytes, capturedReferenceBytes);
     assert.deepEqual(paletteBytes, originalBytes);
     assert.equal(sha256(paletteBytes), session.reference.sha256);
     assert.throws(() => session.takeReferenceBytes(), {
@@ -243,6 +271,7 @@ test("rehashes each closed staged file and rejects post-write corruption", async
   const reference = join(root, "reference.png");
   const hero = join(root, "hero.png");
   let stagingDirectory = null;
+  let capturedReferenceBytes = null;
   try {
     await writeFile(reference, "private reference");
     await writeFile(hero, "valid generated hero");
@@ -258,9 +287,12 @@ test("rehashes each closed staged file and rejects post-write corruption", async
         afterStagedFileClosed: async ({ path }) => {
           await writeFile(path, "corrupted after close");
         },
+        onReferenceBytesCaptured: (bytes) => { capturedReferenceBytes = bytes; },
       }),
       { code: "REFERENCE_ASSET_STAGING_MISMATCH" },
     );
+    assert.ok(capturedReferenceBytes);
+    assert.equal(capturedReferenceBytes.every((value) => value === 0), true);
     await assert.rejects(access(stagingDirectory), { code: "ENOENT" });
   } finally {
     await rm(root, { recursive: true, force: true });

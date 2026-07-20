@@ -277,9 +277,13 @@ function imageColors(palette) {
   };
 }
 
-export async function createThemeBrief({ preset, description, imagePath, imageBytes } = {}) {
+export async function createThemeBrief(
+  { preset, description, imagePath, imageBytes } = {},
+  { onOwnedPaletteBytes = null } = {},
+) {
   if (imagePath) {
     let paletteInput = imagePath;
+    let ownedPaletteBytes = null;
     if (imageBytes !== undefined) {
       if (!(imageBytes instanceof Uint8Array) || imageBytes.byteLength <= 0 ||
         imageBytes.byteLength > MAX_THEME_ASSET_BYTES) {
@@ -289,9 +293,16 @@ export async function createThemeBrief({ preset, description, imagePath, imageBy
           { imagePath, size: imageBytes?.byteLength ?? null },
         );
       }
-      paletteInput = Buffer.from(imageBytes);
+      ownedPaletteBytes = Buffer.from(imageBytes);
+      paletteInput = ownedPaletteBytes;
     }
-    const palette = await extractPaletteInput(paletteInput, imagePath);
+    let palette;
+    try {
+      if (ownedPaletteBytes) onOwnedPaletteBytes?.(ownedPaletteBytes);
+      palette = await extractPaletteInput(paletteInput, imagePath);
+    } finally {
+      ownedPaletteBytes?.fill(0);
+    }
     const derived = makeImageColorsAccessible(imageColors(palette));
     return assertBriefContrast(completeBrief({
       id: `image-${palette[0].slice(1).toLocaleLowerCase()}`,

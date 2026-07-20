@@ -484,6 +484,8 @@ test("blocks a reference image until a separately generated final hero is suppli
 
 test("passes only an explicit generated hero for a reference-image theme", async () => {
   const dependencies = testDependencies();
+  const transferredPaletteBytes = Buffer.alloc(41, 0x62);
+  const expectedPaletteBytes = Buffer.from(transferredPaletteBytes);
   dependencies.createReferenceAssetSession = async () => ({
     directory: "D:\\staging\\reference-assets",
     reference: {
@@ -494,7 +496,7 @@ test("passes only an explicit generated hero for a reference-image theme", async
       size: 41,
       sha256: "b".repeat(64),
     },
-    takeReferenceBytes: () => Buffer.alloc(41, 0x62),
+    takeReferenceBytes: () => transferredPaletteBytes,
     stageFinalAssets: async () => [{
         role: "hero",
         path: "D:\\staging\\reference-assets\\hero.png",
@@ -510,6 +512,8 @@ test("passes only an explicit generated hero for a reference-image theme", async
   const brief = validReferenceBrief("D:\\private\\reference.png");
   dependencies.createThemeBrief = async (input) => {
     briefInput = input;
+    await Promise.resolve();
+    assert.deepEqual(input.imageBytes, expectedPaletteBytes);
     return brief;
   };
   dependencies.createWorkBuddyThemeProject = async (input) => {
@@ -541,6 +545,37 @@ test("passes only an explicit generated hero for a reference-image theme", async
   assert.equal(projectInput.heroImage.path, "D:\\staging\\reference-assets\\hero.png");
   assert.equal(projectInput.heroImage.sha256, "a".repeat(64));
   assert.notEqual(projectInput.heroImage.path, briefInput.imagePath);
+  assert.equal(transferredPaletteBytes.every((value) => value === 0), true);
+});
+
+test("clears transferred palette bytes after ThemeBrief creation fails", async () => {
+  const dependencies = testDependencies();
+  const transferredPaletteBytes = Buffer.from("session-owned palette bytes");
+  const expectedPaletteBytes = Buffer.from(transferredPaletteBytes);
+  let cleanupCalls = 0;
+  dependencies.createReferenceAssetSession = async () => ({
+    reference: { path: "D:\\staging\\reference.png" },
+    takeReferenceBytes: () => transferredPaletteBytes,
+    stageFinalAssets: async () => {
+      throw new Error("ThemeBrief failure must stop before final asset staging");
+    },
+    cleanup: async () => { cleanupCalls += 1; },
+  });
+  dependencies.createThemeBrief = async (input) => {
+    await Promise.resolve();
+    assert.deepEqual(input.imageBytes, expectedPaletteBytes);
+    throw new Error("synthetic ThemeBrief creation failure");
+  };
+
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--image", "D:\\private\\reference.png",
+    "--output", "D:\\theme\\failed", "--json",
+  ], dependencies);
+
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.value.error.message, "synthetic ThemeBrief creation failure");
+  assert.equal(transferredPaletteBytes.every((value) => value === 0), true);
+  assert.equal(cleanupCalls, 1);
 });
 
 test("uses one reference snapshot for palette extraction and later reuse rejection", async () => {
