@@ -40,9 +40,9 @@
 
 每个适用页面都要用真实截图核对视觉变化、文字、输入、滚动、焦点、菜单和溢出。截图只能短暂进入 Agent 独占、受信任的临时目录；落盘前清理 DOM 证据，验收后默认删除，具体门禁见 [safety.md](safety.md)。
 
-参考图生成的最终 hero/texture 也使用 staging，但边界与截图不同：必须从已打开的 reference/final 句柄直接生成内容稳定的快照；读取前后 fstat、累计 size、基线/快照/验证三遍 hash 和 staged 关闭后重算必须全部一致。snapshot metadata 至少包含固定 `name`、`mediaType`、`size` 与 `sha256`，不能只传路径。
+参考图生成的最终 hero/texture 也使用 staging，但边界与截图不同：先从一个稳定、有界的 reference session snapshot 取色，后续复用判断必须使用这个相同 snapshot 的 hash/identity，不能再次从原 reference 路径读取。每个文件必须大于 0 且不超过 64 MiB；读取前后 fstat、精确声明 size、边界 1 字节探针、基线/快照/验证三遍 hash 和 staged 关闭后重算必须全部一致。snapshot metadata 至少包含固定 `name`、`mediaType`、`size` 与 `sha256`，不能只传路径。
 
-不要把 staging 目录的 `chmod` 或 Windows ACL 当成内容隔离证明。WorkBuddy/TraeWork generator 必须把 staged source 复制到目标 assets 目录内的唯一临时文件，重算临时目标 size/SHA-256 并与 snapshot metadata 精确匹配后才 rename；rename 后再复核 final，任何不一致都删除临时/最终坏内容并失败。成功与失败路径都必须验证 staging 和 `.tmp` 已清理，cleanup 的首次瞬时失败还必须能够重试。
+不要把 staging 目录的 `chmod` 或 Windows ACL 当成内容隔离证明。受信任 output root 内存在旧 final 时，WorkBuddy/TraeWork 必须先同目录备份，再 promotion 已验证的临时文件并复核 final；失败恢复旧 final，成功删除 backup。成功与失败路径都必须验证 staging、`.tmp` 和 `.backup` 已清理；cleanup 首次瞬时失败应在同次调用内自动重试，连续 3 次失败必须报告 staging root。该验证只证明 prepare 期间一致性，不证明返回路径能抵抗之后的任意外部写入。
 
 ## 输入但不发送
 

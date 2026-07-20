@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -15,7 +15,9 @@ const { createWorkBuddyThemeProject } = themeProject;
 
 async function temporaryFiles(root) {
   try {
-    return (await readdir(root, { recursive: true })).filter((name) => name.endsWith(".tmp"));
+    return (await readdir(root, { recursive: true })).filter((name) => (
+      name.endsWith(".tmp") || name.endsWith(".backup")
+    ));
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -223,6 +225,119 @@ test("rejects a staged snapshot changed during generator copy and removes its te
     assert.equal(changed, true);
     await assert.rejects(access(join(projectDir, "assets", "hero.png")), { code: "ENOENT" });
     assert.deepEqual(await temporaryFiles(projectDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("restores an existing final when temporary promotion fails", async () => {
+  assert.equal(typeof themeProject.commitStagedThemeAsset, "function");
+  const root = await mkdtemp(join(tmpdir(), "theme-project-rollback-"));
+  const source = join(root, "hero.png");
+  const projectDir = join(root, "project");
+  const assetDirectory = join(projectDir, "assets");
+  const finalPath = join(assetDirectory, "hero.png");
+  const oldBytes = Buffer.from("previous verified hero bytes");
+  const newBytes = Buffer.from("new verified hero bytes");
+  try {
+    await writeFile(source, newBytes);
+    await mkdir(assetDirectory, { recursive: true });
+    await writeFile(finalPath, oldBytes);
+    const snapshot = {
+      role: "hero",
+      path: source,
+      name: "hero.png",
+      mediaType: "image/png",
+      size: newBytes.length,
+      sha256: createHash("sha256").update(newBytes).digest("hex"),
+    };
+
+    await assert.rejects(themeProject.commitStagedThemeAsset({
+      projectDir, imageId: "hero", snapshot,
+    }, {
+      createId: () => "rollback-test",
+      renameFile: async (from, to) => {
+        if (from.endsWith(".tmp") && to === finalPath) {
+          throw Object.assign(new Error("synthetic promotion failure"), { code: "EACCES" });
+        }
+        return rename(from, to);
+      },
+    }), { code: "THEME_ASSET_SNAPSHOT_MISMATCH" });
+
+    assert.deepEqual(await readFile(finalPath), oldBytes);
+    assert.deepEqual(await temporaryFiles(projectDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("retries a transient backup restore failure and leaves no backup residue", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-project-rollback-retry-"));
+  const source = join(root, "hero.png");
+  const projectDir = join(root, "project");
+  const assetDirectory = join(projectDir, "assets");
+  const finalPath = join(assetDirectory, "hero.png");
+  const oldBytes = Buffer.from("previous hero for retry");
+  const newBytes = Buffer.from("new hero for retry");
+  let restoreAttempts = 0;
+  try {
+    await writeFile(source, newBytes);
+    await mkdir(assetDirectory, { recursive: true });
+    await writeFile(finalPath, oldBytes);
+    await assert.rejects(themeProject.commitStagedThemeAsset({
+      projectDir,
+      imageId: "hero",
+      snapshot: {
+        role: "hero",
+        path: source,
+        name: "hero.png",
+        mediaType: "image/png",
+        size: newBytes.length,
+        sha256: createHash("sha256").update(newBytes).digest("hex"),
+      },
+    }, {
+      createId: () => "rollback-retry-test",
+      renameFile: async (from, to) => {
+        if (from.endsWith(".tmp") && to === finalPath) {
+          throw Object.assign(new Error("synthetic promotion failure"), { code: "EACCES" });
+        }
+        if (from.endsWith(".backup") && to === finalPath) {
+          restoreAttempts += 1;
+          if (restoreAttempts === 1) {
+            throw Object.assign(new Error("transient restore failure"), { code: "EBUSY" });
+          }
+        }
+        return rename(from, to);
+      },
+    }), { code: "THEME_ASSET_SNAPSHOT_MISMATCH" });
+
+    assert.equal(restoreAttempts, 2);
+    assert.deepEqual(await readFile(finalPath), oldBytes);
+    assert.deepEqual(await temporaryFiles(projectDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("commit rejects an over-limit declared snapshot before copying it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-project-size-limit-"));
+  const source = join(root, "hero.png");
+  const bytes = Buffer.alloc(9, 0x68);
+  try {
+    await writeFile(source, bytes);
+    await assert.rejects(themeProject.commitStagedThemeAsset({
+      projectDir: join(root, "project"),
+      imageId: "hero",
+      snapshot: {
+        role: "hero",
+        path: source,
+        name: "hero.png",
+        mediaType: "image/png",
+        size: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      },
+    }, { maxAssetBytes: 8 }), { code: "THEME_ASSET_SIZE_INVALID" });
+    assert.deepEqual(await temporaryFiles(join(root, "project")), []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

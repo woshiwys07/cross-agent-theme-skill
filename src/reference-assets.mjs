@@ -1,9 +1,15 @@
-import { createHash } from "node:crypto";
 import { lstat, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 
+import {
+  MAX_THEME_ASSET_BYTES,
+  readBoundedHandle,
+  writeAll,
+} from "./bounded-file.mjs";
 import { ThemeSkillError } from "./errors.mjs";
+
+export { MAX_THEME_ASSET_BYTES, readBoundedHandle, writeAll } from "./bounded-file.mjs";
 
 const STAGED_FORMATS = new Map([
   [".png", { extension: ".png", mediaType: "image/png" }],
@@ -13,33 +19,65 @@ const STAGED_FORMATS = new Map([
   [".gif", { extension: ".gif", mediaType: "image/gif" }],
 ]);
 const STAGED_ROLES = new Set(["hero", "texture"]);
-const STABLE_STAT_FIELDS = ["dev", "ino", "size", "mtimeNs", "ctimeNs"];
+const CLEANUP_ATTEMPTS = 3;
 
 function assetError(message, details) {
   return new ThemeSkillError("REFERENCE_ASSET_INVALID", message, details);
 }
 
+function errorDetails(error) {
+  return {
+    code: error?.code ?? null,
+    message: error?.message ?? String(error),
+    details: error?.details ?? null,
+  };
+}
+
+function cleanupFailure(stagingRoot, attempts, cleanupError, originalError = null) {
+  return new ThemeSkillError(
+    "REFERENCE_ASSET_CLEANUP_FAILED",
+    "参考资产 staging 清理失败。",
+    {
+      stagingRoot,
+      attempts,
+      cleanupError: errorDetails(cleanupError),
+      ...(originalError ? { originalError: errorDetails(originalError) } : {}),
+    },
+  );
+}
+
+async function removeStagingRoot(stagingRoot, removeDirectory, originalError = null) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= CLEANUP_ATTEMPTS; attempt += 1) {
+    try {
+      await removeDirectory(stagingRoot, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw cleanupFailure(stagingRoot, CLEANUP_ATTEMPTS, lastError, originalError);
+}
+
+export function combineReferenceCleanupError(cleanupError, originalError) {
+  const stagingRoot = cleanupError?.details?.stagingRoot ?? null;
+  const attempts = cleanupError?.details?.attempts ?? CLEANUP_ATTEMPTS;
+  const underlyingCleanup = cleanupError?.details?.cleanupError ?? errorDetails(cleanupError);
+  return new ThemeSkillError(
+    "REFERENCE_ASSET_CLEANUP_FAILED",
+    cleanupError?.message ?? "参考资产 staging 清理失败。",
+    {
+      stagingRoot,
+      attempts,
+      cleanupError: underlyingCleanup,
+      originalError: errorDetails(originalError),
+    },
+  );
+}
+
 function pathKey(filename) {
   const absolute = resolve(filename);
   return process.platform === "win32" ? absolute.toLocaleLowerCase() : absolute;
-}
-
-function availableStatValue(value) {
-  return value !== undefined && value !== null && !(typeof value === "number" && Number.isNaN(value));
-}
-
-function stableStatsMatch(before, after) {
-  return STABLE_STAT_FIELDS.every((field) => (
-    !availableStatValue(before[field]) || !availableStatValue(after[field]) ||
-    Object.is(before[field], after[field])
-  ));
-}
-
-function fileIdentity(details) {
-  if (details?.dev === undefined || details?.ino === undefined || String(details.ino) === "0") {
-    return null;
-  }
-  return `${details.dev}:${details.ino}`;
 }
 
 function changedDuringRead(asset, before, after, bytesRead) {
@@ -64,120 +102,106 @@ async function openInput(filename, role) {
   let handle;
   try {
     handle = await open(absolute, "r");
-    const [canonical, details] = await Promise.all([realpath(absolute), handle.stat({ bigint: true })]);
+    const [canonical, details] = await Promise.all([
+      realpath(absolute),
+      handle.stat({ bigint: true }),
+    ]);
     if (!details.isFile()) {
       throw assetError("参考图和最终主题资产必须是普通文件。", { role, path: absolute });
     }
-    return { role, path: absolute, canonical: pathKey(canonical), handle };
+    return {
+      role,
+      path: absolute,
+      canonical: pathKey(canonical),
+      handle,
+    };
   } catch (error) {
     await handle?.close().catch(() => {});
     if (error instanceof ThemeSkillError) throw error;
     throw assetError("参考图或最终主题资产不存在或无法访问。", {
-      role, path: absolute, cause: error?.code ?? error?.message,
+      role,
+      path: absolute,
+      cause: error?.code ?? error?.message,
     });
   }
 }
 
-export async function writeAll(handle, buffer, position) {
-  let offset = 0;
-  while (offset < buffer.length) {
-    const result = await handle.write(buffer, offset, buffer.length - offset, position + offset);
-    const bytesWritten = result?.bytesWritten;
-    if (!Number.isInteger(bytesWritten) || bytesWritten <= 0 || bytesWritten > buffer.length - offset) {
-      throw new ThemeSkillError(
-        "REFERENCE_ASSET_WRITE_FAILED",
-        "staging 文件写入未取得进展。",
-        { bytesWritten, remaining: buffer.length - offset },
-      );
-    }
-    offset += bytesWritten;
-  }
-}
-
-async function readStableHandle(asset, { destination = null, afterReadChunk = null } = {}) {
+async function readStableHandle(
+  asset,
+  { destination = null, afterReadChunk = null, maxBytes = MAX_THEME_ASSET_BYTES } = {},
+) {
   const before = await asset.handle.stat({ bigint: true });
-  if (!before.isFile()) {
-    throw assetError("参考图和最终主题资产必须是普通文件。", {
-      role: asset.role, path: asset.path,
-    });
-  }
-  const buffer = Buffer.allocUnsafe(64 * 1024);
-  const readPass = async ({ output = null, afterChunk = null } = {}) => {
-    const hash = createHash("sha256");
-    let position = 0;
-    while (true) {
-      const { bytesRead } = await asset.handle.read(buffer, 0, buffer.length, position);
-      if (bytesRead === 0) break;
-      const chunk = buffer.subarray(0, bytesRead);
-      hash.update(chunk);
-      if (output) await writeAll(output, chunk, position);
-      position += bytesRead;
-      await afterChunk?.({ role: asset.role, path: asset.path, bytesRead: position });
-    }
-    return { size: position, sha256: hash.digest("hex") };
+  const options = {
+    path: asset.path,
+    role: asset.role,
+    expectedSize: Number(before.size),
+    expectedStat: before,
+    maxBytes,
   };
-
-  const baseline = await readPass();
-  const baselineAfter = await asset.handle.stat({ bigint: true });
-  if (baseline.size !== Number(before.size) || !stableStatsMatch(before, baselineAfter)) {
-    throw changedDuringRead(asset, before, baselineAfter, baseline.size);
-  }
-  const snapshot = await readPass({ output: destination, afterChunk: afterReadChunk });
-  const snapshotAfter = await asset.handle.stat({ bigint: true });
-  if (
-    snapshot.size !== Number(before.size) ||
-    !stableStatsMatch(before, snapshotAfter) ||
-    snapshot.sha256 !== baseline.sha256
-  ) {
-    throw changedDuringRead(asset, before, snapshotAfter, snapshot.size);
-  }
-  const verification = await readPass();
-  const verifiedAfter = await asset.handle.stat({ bigint: true });
-  if (
-    verification.size !== Number(before.size) ||
-    !stableStatsMatch(before, verifiedAfter) ||
-    verification.sha256 !== snapshot.sha256
-  ) {
-    throw changedDuringRead(asset, before, verifiedAfter, verification.size);
+  const baseline = await readBoundedHandle(asset.handle, options);
+  const snapshot = await readBoundedHandle(asset.handle, {
+    ...options,
+    destination,
+    afterReadChunk,
+  });
+  const verification = await readBoundedHandle(asset.handle, options);
+  if (baseline.sha256 !== snapshot.sha256 || verification.sha256 !== snapshot.sha256) {
+    throw changedDuringRead(asset, before, verification.stat, verification.size);
   }
   return {
     size: snapshot.size,
     sha256: snapshot.sha256,
-    identity: fileIdentity(before),
+    identity: snapshot.identity,
   };
 }
 
-function stagedFormat(asset) {
-  if (!STAGED_ROLES.has(asset.role)) {
+function stagedFormat(asset, allowedRoles = STAGED_ROLES) {
+  if (!allowedRoles.has(asset.role)) {
     throw assetError("最终主题资产 role 仅允许 hero 或 texture。", {
-      role: asset.role, path: asset.path,
+      role: asset.role,
+      path: asset.path,
     });
   }
   const format = STAGED_FORMATS.get(extname(asset.path).toLocaleLowerCase());
   if (!format) {
-    throw assetError("最终主题资产仅支持 PNG、JPEG、WebP 或 GIF。", {
-      role: asset.role, path: asset.path,
+    throw assetError("主题资产仅支持 PNG、JPEG、WebP 或 GIF。", {
+      role: asset.role,
+      path: asset.path,
     });
   }
   return format;
 }
 
-async function inspectStagedFile(filename, role) {
+async function inspectStagedFile(filename, role, expectedSize, dependencies) {
   const details = await lstat(filename);
   if (!details.isFile() || details.isSymbolicLink()) {
     throw assetError("staging 结果必须是普通文件。", { role, path: filename });
   }
   const handle = await open(filename, "r");
   try {
-    return await readStableHandle({ role, path: filename, handle });
+    const actual = await readStableHandle(
+      { role, path: filename, handle },
+      { maxBytes: dependencies.maxAssetBytes },
+    );
+    if (actual.size !== expectedSize) {
+      throw new ThemeSkillError(
+        "REFERENCE_ASSET_STAGING_MISMATCH",
+        "关闭后的 staging 文件与流式快照大小不一致。",
+        { role, path: filename, expectedSize, actualSize: actual.size },
+      );
+    }
+    return actual;
   } finally {
     await handle.close();
   }
 }
 
-async function snapshotHandle(asset, directory, dependencies) {
-  const format = stagedFormat(asset);
-  const name = `${asset.role}${format.extension}`;
+async function snapshotHandle(asset, directory, dependencies, outputRole = asset.role) {
+  const allowedRoles = outputRole === "reference"
+    ? new Set(["reference"])
+    : STAGED_ROLES;
+  const format = stagedFormat({ ...asset, role: outputRole }, allowedRoles);
+  const name = `${outputRole}${format.extension}`;
   const filename = join(directory, name);
   const output = await open(filename, "wx", 0o600);
   let streamed;
@@ -185,22 +209,23 @@ async function snapshotHandle(asset, directory, dependencies) {
     streamed = await readStableHandle(asset, {
       destination: output,
       afterReadChunk: dependencies.afterReadChunk,
+      maxBytes: dependencies.maxAssetBytes,
     });
     await output.sync();
   } finally {
     await output.close();
   }
-  await dependencies.afterStagedFileClosed?.({ role: asset.role, path: filename });
-  const actual = await inspectStagedFile(filename, asset.role);
-  if (actual.size !== streamed.size || actual.sha256 !== streamed.sha256) {
+  await dependencies.afterStagedFileClosed?.({ role: outputRole, path: filename });
+  const actual = await inspectStagedFile(filename, outputRole, streamed.size, dependencies);
+  if (actual.sha256 !== streamed.sha256) {
     throw new ThemeSkillError(
       "REFERENCE_ASSET_STAGING_MISMATCH",
       "关闭后的 staging 文件与流式快照不一致。",
-      { role: asset.role, path: filename },
+      { role: outputRole, path: filename },
     );
   }
   return {
-    role: asset.role,
+    role: outputRole,
     path: filename,
     name,
     mediaType: format.mediaType,
@@ -210,7 +235,7 @@ async function snapshotHandle(asset, directory, dependencies) {
   };
 }
 
-export async function stageDistinctReferenceAssets({ referencePath, finalAssets }, supplied = {}) {
+function selectedFinalAssets(finalAssets) {
   if (!Array.isArray(finalAssets)) {
     throw assetError("最终主题资产必须通过统一列表校验。", { finalAssets });
   }
@@ -218,69 +243,100 @@ export async function stageDistinctReferenceAssets({ referencePath, finalAssets 
   if (new Set(selected.map((asset) => asset.role)).size !== selected.length) {
     throw assetError("最终主题资产 role 不得重复。", { finalAssets });
   }
-  const dependencies = {
+  return selected;
+}
+
+function publicMetadata(snapshot) {
+  const { identity, ...metadata } = snapshot;
+  return metadata;
+}
+
+function dependenciesWithDefaults(supplied) {
+  return {
     createStagingDirectory: mkdtemp,
     removeDirectory: rm,
     afterReadChunk: null,
     afterStagedFileClosed: null,
+    maxAssetBytes: MAX_THEME_ASSET_BYTES,
     ...supplied,
   };
+}
 
-  const opened = [];
+export async function createReferenceAssetSession({ referencePath }, supplied = {}) {
+  const dependencies = dependenciesWithDefaults(supplied);
   let directory = null;
+  let referenceInput = null;
   try {
-    opened.push(await openInput(referencePath, "reference"));
-    for (const asset of selected) {
-      opened.push(await openInput(asset.path, asset.role ?? "final"));
-    }
-
-    directory = await dependencies.createStagingDirectory(join(tmpdir(), "theme-reference-assets-"));
+    referenceInput = await openInput(referencePath, "reference");
+    directory = await dependencies.createStagingDirectory(
+      join(tmpdir(), "theme-reference-assets-"),
+    );
     const directoryDetails = await lstat(directory);
     if (!directoryDetails.isDirectory() || directoryDetails.isSymbolicLink()) {
       throw assetError("staging 根必须是新建的普通目录。", { path: directory });
     }
-
-    const reference = opened[0];
-    const referenceSnapshot = await readStableHandle(reference, {
-      afterReadChunk: dependencies.afterReadChunk,
-    });
-    const assets = [];
-    for (const asset of opened.slice(1)) {
-      const staged = await snapshotHandle(asset, directory, dependencies);
-      const samePath = asset.path === reference.path || asset.canonical === reference.canonical;
-      const sameIdentity = referenceSnapshot.identity !== null &&
-        staged.identity === referenceSnapshot.identity;
-      const sameContent = staged.sha256 === referenceSnapshot.sha256;
-      if (samePath || sameIdentity || sameContent) {
-        throw new ThemeSkillError(
-          "REFERENCE_ASSET_REUSE_FORBIDDEN",
-          "参考图不得作为或复制为任何最终主题资产。",
-          {
-            role: asset.role,
-            path: asset.path,
-            samePath,
-            sameIdentity,
-            sameContent,
-          },
-        );
-      }
-      const { identity, ...metadata } = staged;
-      assets.push(metadata);
-    }
-
+    const referenceSnapshot = await snapshotHandle(
+      referenceInput,
+      directory,
+      dependencies,
+      "reference",
+    );
+    const referenceOriginal = {
+      path: referenceInput.path,
+      canonical: referenceInput.canonical,
+      identity: referenceSnapshot.identity,
+    };
     const stagingDirectory = directory;
     directory = null;
     let cleaned = false;
     let inflight = null;
+
     return {
       directory: stagingDirectory,
-      assets,
+      reference: publicMetadata(referenceSnapshot),
+      async stageFinalAssets(finalAssets) {
+        const opened = [];
+        try {
+          for (const asset of selectedFinalAssets(finalAssets)) {
+            opened.push(await openInput(asset.path, asset.role ?? "final"));
+          }
+          const assets = [];
+          for (const asset of opened) {
+            const staged = await snapshotHandle(asset, stagingDirectory, dependencies);
+            const samePath = pathKey(asset.path) === pathKey(referenceOriginal.path) ||
+              asset.canonical === referenceOriginal.canonical;
+            const sameIdentity = referenceOriginal.identity !== null &&
+              staged.identity === referenceOriginal.identity;
+            const sameContent = staged.size === referenceSnapshot.size &&
+              staged.sha256 === referenceSnapshot.sha256;
+            if (samePath || sameIdentity || sameContent) {
+              throw new ThemeSkillError(
+                "REFERENCE_ASSET_REUSE_FORBIDDEN",
+                "参考图不得作为或复制为任何最终主题资产。",
+                {
+                  role: asset.role,
+                  path: asset.path,
+                  samePath,
+                  sameIdentity,
+                  sameContent,
+                  referenceSha256: referenceSnapshot.sha256,
+                  assetSha256: staged.sha256,
+                },
+              );
+            }
+            assets.push(publicMetadata(staged));
+          }
+          return assets;
+        } finally {
+          await Promise.all(opened.map((asset) => asset.handle.close().catch(() => {})));
+        }
+      },
       async cleanup() {
         if (cleaned) return;
         if (!inflight) {
-          inflight = dependencies.removeDirectory(
+          inflight = removeStagingRoot(
             stagingDirectory,
-            { recursive: true, force: true },
+            dependencies.removeDirectory,
           ).then(() => {
             cleaned = true;
           }).finally(() => {
@@ -292,13 +348,31 @@ export async function stageDistinctReferenceAssets({ referencePath, finalAssets 
     };
   } catch (error) {
     if (directory) {
-      await dependencies.removeDirectory(directory, { recursive: true, force: true }).catch(() => {});
+      await removeStagingRoot(directory, dependencies.removeDirectory, error);
     }
     if (error instanceof ThemeSkillError) throw error;
-    throw assetError("无法创建最终主题资产的安全 staging 快照。", {
+    throw assetError("无法创建参考资产 session。", {
       cause: error?.code ?? error?.message,
     });
   } finally {
-    await Promise.all(opened.map((asset) => asset.handle.close().catch(() => {})));
+    await referenceInput?.handle.close().catch(() => {});
+  }
+}
+
+export async function stageDistinctReferenceAssets(
+  { referencePath, finalAssets },
+  supplied = {},
+) {
+  const session = await createReferenceAssetSession({ referencePath }, supplied);
+  try {
+    const assets = await session.stageFinalAssets(finalAssets);
+    return { ...session, assets };
+  } catch (error) {
+    try {
+      await session.cleanup();
+    } catch (cleanupError) {
+      throw combineReferenceCleanupError(cleanupError, error);
+    }
+    throw error;
   }
 }

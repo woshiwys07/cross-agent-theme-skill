@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { access, copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -8,11 +9,13 @@ import { fileURLToPath } from "node:url";
 
 import { runCli } from "../src/cli.mjs";
 import { validateContract } from "../src/contracts.mjs";
+import { ThemeSkillError } from "../src/errors.mjs";
 import * as referenceAssets from "../src/reference-assets.mjs";
 import { createOperationStore } from "../src/receipts.mjs";
 import { createThemeBrief } from "../src/theme-brief.mjs";
 import { resolveThemePackAssets } from "../src/theme-library.mjs";
 import { createWorkBuddyThemeProject } from "../src/theme-project.mjs";
+import { createTraeWorkThemeProject } from "../src/traework-theme-project.mjs";
 
 const presetIds = ["aurora", "cyber", "galaxy", "neon", "sakura", "summer"];
 
@@ -441,6 +444,14 @@ test("blocks a reference image until a separately generated final hero is suppli
   const dependencies = testDependencies();
   const inputs = [];
   let projectCalls = 0;
+  let cleanupCalls = 0;
+  dependencies.createReferenceAssetSession = async () => ({
+    reference: { path: "D:\\staging\\reference.png" },
+    stageFinalAssets: async () => {
+      throw new Error("missing hero must block before generated-asset staging");
+    },
+    cleanup: async () => { cleanupCalls += 1; },
+  });
   dependencies.createThemeBrief = async (input) => {
     inputs.push(input);
     return {
@@ -464,23 +475,32 @@ test("blocks a reference image until a separately generated final hero is suppli
   assert.equal(result.exitCode, 2);
   assert.equal(result.value.error.code, "REFERENCE_IMAGE_REGENERATION_REQUIRED");
   assert.deepEqual(inputs, [{
-    imagePath: "D:\\private\\reference.png", description: "soft pink blossoms",
+    imagePath: "D:\\staging\\reference.png", description: "soft pink blossoms",
   }]);
   assert.equal(projectCalls, 0);
+  assert.equal(cleanupCalls, 1);
 });
 
 test("passes only an explicit generated hero for a reference-image theme", async () => {
   const dependencies = testDependencies();
-  dependencies.stageDistinctReferenceAssets = async () => ({
+  dependencies.createReferenceAssetSession = async () => ({
     directory: "D:\\staging\\reference-assets",
-    assets: [{
-      role: "hero",
-      path: "D:\\staging\\reference-assets\\hero.png",
-      name: "hero.png",
+    reference: {
+      role: "reference",
+      path: "D:\\staging\\reference-assets\\reference.png",
+      name: "reference.png",
       mediaType: "image/png",
-      size: 42,
-      sha256: "a".repeat(64),
-    }],
+      size: 41,
+      sha256: "b".repeat(64),
+    },
+    stageFinalAssets: async () => [{
+        role: "hero",
+        path: "D:\\staging\\reference-assets\\hero.png",
+        name: "hero.png",
+        mediaType: "image/png",
+        size: 42,
+        sha256: "a".repeat(64),
+      }],
     cleanup: async () => {},
   });
   let briefInput = null;
@@ -512,12 +532,57 @@ test("passes only an explicit generated hero for a reference-image theme", async
   );
 
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(briefInput, { imagePath: "D:\\private\\reference.png" });
+  assert.deepEqual(briefInput, { imagePath: "D:\\staging\\reference-assets\\reference.png" });
+  assert.equal(result.value.brief.source.imagePath, "D:\\private\\reference.png");
   assert.equal(projectInput.brief.source.type, "generated-image");
   assert.equal(projectInput.brief.source.imagePath, undefined);
   assert.equal(projectInput.heroImage.path, "D:\\staging\\reference-assets\\hero.png");
   assert.equal(projectInput.heroImage.sha256, "a".repeat(64));
   assert.notEqual(projectInput.heroImage.path, briefInput.imagePath);
+});
+
+test("uses one reference snapshot for palette extraction and later reuse rejection", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-reference-session-race-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const originalBytes = Buffer.from("private palette reference bytes");
+  const expectedHash = createHash("sha256").update(originalBytes).digest("hex");
+  let paletteInputPath = null;
+  let paletteInputHash = null;
+  let projectCalls = 0;
+  try {
+    await writeFile(reference, originalBytes);
+    await writeFile(hero, originalBytes);
+    const dependencies = testDependencies();
+    dependencies.createThemeBrief = async (input) => {
+      paletteInputPath = input.imagePath;
+      paletteInputHash = createHash("sha256")
+        .update(await readFile(input.imagePath))
+        .digest("hex");
+      await writeFile(reference, "replacement reference bytes");
+      return validReferenceBrief(input.imagePath);
+    };
+    dependencies.createWorkBuddyThemeProject = async () => {
+      projectCalls += 1;
+      throw new Error("reused reference must not reach the generator");
+    };
+
+    const result = await runCli([
+      "prepare", "--software", "workbuddy", "--image", reference,
+      "--hero-image", hero, "--output", join(root, "output"), "--json",
+    ], dependencies);
+
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.value.error.code, "REFERENCE_ASSET_REUSE_FORBIDDEN");
+    assert.notEqual(paletteInputPath, reference);
+    assert.equal(paletteInputHash, expectedHash);
+    assert.equal(result.value.error.details.referenceSha256, paletteInputHash);
+    assert.equal(result.value.error.details.assetSha256, paletteInputHash);
+    assert.equal(projectCalls, 0);
+    await assert.rejects(access(paletteInputPath), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("rejects silently reusing the reference image as the final hero", async () => {
@@ -661,12 +726,17 @@ test("snapshots final assets before generator use so replacing the original cann
 
     const dependencies = testDependencies();
     dependencies.createThemeBrief = async () => originalBrief;
-    dependencies.stageDistinctReferenceAssets = async (input) => {
-      assert.equal(typeof referenceAssets.stageDistinctReferenceAssets, "function");
-      const staged = await referenceAssets.stageDistinctReferenceAssets(input);
-      stageDirectory = staged.directory;
-      await writeFile(hero, referenceBytes);
-      return staged;
+    dependencies.createReferenceAssetSession = async (input) => {
+      assert.equal(typeof referenceAssets.createReferenceAssetSession, "function");
+      const session = await referenceAssets.createReferenceAssetSession(input);
+      stageDirectory = session.directory;
+      const stageFinalAssets = session.stageFinalAssets.bind(session);
+      session.stageFinalAssets = async (assets) => {
+        const staged = await stageFinalAssets(assets);
+        await writeFile(hero, referenceBytes);
+        return staged;
+      };
+      return session;
     };
     dependencies.createWorkBuddyThemeProject = async (input) => {
       generatorInput = input;
@@ -694,6 +764,74 @@ test("snapshots final assets before generator use so replacing the original cann
   }
 });
 
+test("real WorkBuddy and TraeWork project generators never publish the reference snapshot", async () => {
+  for (const target of [
+    {
+      software: "workbuddy",
+      appId: "workbuddy",
+      createProject: createWorkBuddyThemeProject,
+    },
+    {
+      software: "traework",
+      appId: "traework",
+      createProject: createTraeWorkThemeProject,
+    },
+  ]) {
+    const root = await mkdtemp(join(tmpdir(), `theme-reference-no-leak-${target.appId}-`));
+    const reference = join(root, "reference.png");
+    const hero = join(root, "hero.png");
+    const output = join(root, "output");
+    const referenceBytes = Buffer.from(`private ${target.appId} reference bytes`);
+    const generatedBytes = Buffer.from(`independently generated ${target.appId} hero bytes`);
+    let paletteInputPath = null;
+    try {
+      await writeFile(reference, referenceBytes);
+      await writeFile(hero, generatedBytes);
+      const dependencies = testDependencies();
+      dependencies.resolveSoftware = () => ({
+        softwareId: target.appId,
+        providerBindings: [{ provider: "codedrobe", providerAppId: target.appId }],
+      });
+      dependencies.createThemeBrief = async (input) => {
+        paletteInputPath = input.imagePath;
+        return validReferenceBrief(input.imagePath);
+      };
+      if (target.appId === "workbuddy") {
+        dependencies.createWorkBuddyThemeProject = target.createProject;
+      } else {
+        dependencies.createTraeWorkThemeProject = target.createProject;
+      }
+
+      const result = await runCli([
+        "prepare", "--software", target.software, "--image", reference,
+        "--hero-image", hero, "--output", output, "--json",
+      ], dependencies);
+
+      assert.equal(result.exitCode, 0, target.appId);
+      assert.equal(result.value.brief.source.imagePath, reference, target.appId);
+      assert.notEqual(paletteInputPath, reference, target.appId);
+      assert.deepEqual(await readFile(join(output, "assets", "hero.png")), generatedBytes);
+      const publishedText = [
+        await readFile(result.value.project.manifestPath, "utf8"),
+        await readFile(result.value.project.cssPath, "utf8"),
+      ].join("\n");
+      assert.equal(publishedText.includes(reference), false, target.appId);
+      assert.equal(publishedText.includes(paletteInputPath), false, target.appId);
+      assert.equal(publishedText.includes(referenceBytes.toString("utf8")), false, target.appId);
+      assert.equal(
+        (await readdir(output, { recursive: true })).some((name) => (
+          name.endsWith(".tmp") || name.endsWith(".backup") || name.includes("reference")
+        )),
+        false,
+        target.appId,
+      );
+      await assert.rejects(access(paletteInputPath), { code: "ENOENT" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("cleans the exclusive staging directory when project generation fails", async () => {
   const root = await mkdtemp(join(tmpdir(), "theme-reference-cleanup-"));
   const reference = join(root, "reference.png");
@@ -704,11 +842,11 @@ test("cleans the exclusive staging directory when project generation fails", asy
     await writeFile(hero, "different hero bytes");
     const dependencies = testDependencies();
     dependencies.createThemeBrief = async () => validReferenceBrief(reference);
-    dependencies.stageDistinctReferenceAssets = async (input) => {
-      assert.equal(typeof referenceAssets.stageDistinctReferenceAssets, "function");
-      const staged = await referenceAssets.stageDistinctReferenceAssets(input);
-      stageDirectory = staged.directory;
-      return staged;
+    dependencies.createReferenceAssetSession = async (input) => {
+      assert.equal(typeof referenceAssets.createReferenceAssetSession, "function");
+      const session = await referenceAssets.createReferenceAssetSession(input);
+      stageDirectory = session.directory;
+      return session;
     };
     dependencies.createWorkBuddyThemeProject = async () => {
       throw new Error("synthetic generator failure");
@@ -725,6 +863,51 @@ test("cleans the exclusive staging directory when project generation fails", asy
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("reports cleanup failure without losing the project build error", async () => {
+  const dependencies = testDependencies();
+  const stagingRoot = "D:\\staging\\persistent-cleanup-failure";
+  dependencies.createReferenceAssetSession = async () => ({
+    directory: stagingRoot,
+    reference: {
+      role: "reference",
+      path: `${stagingRoot}\\reference.png`,
+      name: "reference.png",
+      mediaType: "image/png",
+      size: 17,
+      sha256: "b".repeat(64),
+    },
+    stageFinalAssets: async () => [{
+      role: "hero",
+      path: `${stagingRoot}\\hero.png`,
+      name: "hero.png",
+      mediaType: "image/png",
+      size: 18,
+      sha256: "a".repeat(64),
+    }],
+    cleanup: async () => {
+      throw new ThemeSkillError(
+        "REFERENCE_ASSET_CLEANUP_FAILED",
+        "synthetic cleanup failure",
+        { stagingRoot, attempts: 3, cleanupError: { code: "EBUSY" } },
+      );
+    },
+  });
+  dependencies.createThemeBrief = async (input) => validReferenceBrief(input.imagePath);
+  dependencies.createWorkBuddyThemeProject = async () => {
+    throw new Error("synthetic project build failure");
+  };
+
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--image", "D:\\private\\reference.png",
+    "--hero-image", "D:\\generated\\hero.png", "--output", "D:\\theme\\failed", "--json",
+  ], dependencies);
+
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.value.error.code, "REFERENCE_ASSET_CLEANUP_FAILED");
+  assert.equal(result.value.error.details.stagingRoot, stagingRoot);
+  assert.equal(result.value.error.details.originalError.message, "synthetic project build failure");
 });
 
 test("rejects missing and directory final assets with a stable error", async () => {

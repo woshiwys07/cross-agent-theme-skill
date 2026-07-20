@@ -7,7 +7,10 @@ import { ThemeSkillError } from "./errors.mjs";
 import { createCodeDrobeProvider } from "./providers/codedrobe.mjs";
 import { createTraeVsixProvider } from "./providers/trae-vsix.mjs";
 import { createOperationStore } from "./receipts.mjs";
-import { stageDistinctReferenceAssets } from "./reference-assets.mjs";
+import {
+  combineReferenceCleanupError,
+  createReferenceAssetSession,
+} from "./reference-assets.mjs";
 import { loadRegistry, resolveSoftware } from "./registry.mjs";
 import {
   createThemeBrief,
@@ -102,7 +105,7 @@ const DEFAULT_DEPENDENCIES = {
   createTraeWorkThemeProject,
   createOperationStore,
   assertContract,
-  stageDistinctReferenceAssets,
+  createReferenceAssetSession,
   provider: codedrobeProvider,
   providers: {
     codedrobe: codedrobeProvider,
@@ -251,36 +254,48 @@ export async function runCli(argv, suppliedDependencies = {}) {
           "MVP 只实现 WorkBuddy 主题项目生成。",
         );
       }
-      const brief = await dependencies.createThemeBrief(themeInput(flags));
-      let packAssets = null;
-      if (brief.source?.preset) {
-        try {
-          packAssets = await dependencies.resolveThemePackAssets(brief.source.preset);
-        } catch (error) {
-          if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
+      let referenceSession = null;
+      let prepareError = null;
+      try {
+        const briefInput = themeInput(flags);
+        if (flags.image) {
+          referenceSession = await dependencies.createReferenceAssetSession({
+            referencePath: flags.image,
+          });
+          briefInput.imagePath = referenceSession.reference.path;
         }
-      }
-      let heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
-      let textureImage = flags.texture ?? packAssets?.texture ?? null;
-      let stagedReferenceAssets = null;
-      if (brief.source?.type === "image" && brief.source.regenerationRequired === true) {
-        const referenceImage = brief.source.imagePath ?? flags.image;
-        if (!heroImage) {
-          throw new ThemeSkillError(
-            "REFERENCE_IMAGE_REGENERATION_REQUIRED",
-            "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
-          );
+        let brief = await dependencies.createThemeBrief(briefInput);
+        if (referenceSession && brief.source?.type === "image") {
+          brief = {
+            ...brief,
+            source: { ...brief.source, imagePath: flags.image },
+          };
         }
-        dependencies.assertContract("theme-brief", brief);
-        stagedReferenceAssets = await dependencies.stageDistinctReferenceAssets({
-          referencePath: referenceImage,
-          finalAssets: [
+        let packAssets = null;
+        if (brief.source?.preset) {
+          try {
+            packAssets = await dependencies.resolveThemePackAssets(brief.source.preset);
+          } catch (error) {
+            if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
+          }
+        }
+        let heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
+        let textureImage = flags.texture ?? packAssets?.texture ?? null;
+        let stagedReferenceAssets = null;
+        if (brief.source?.type === "image" && brief.source.regenerationRequired === true) {
+          if (!heroImage) {
+            throw new ThemeSkillError(
+              "REFERENCE_IMAGE_REGENERATION_REQUIRED",
+              "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
+            );
+          }
+          dependencies.assertContract("theme-brief", brief);
+          const assets = await referenceSession.stageFinalAssets([
             { role: "hero", path: heroImage },
             { role: "texture", path: textureImage },
-          ],
-        });
-      }
-      try {
+          ]);
+          stagedReferenceAssets = { ...referenceSession, assets };
+        }
         if (stagedReferenceAssets) {
           heroImage = stagedReferenceAssets.assets.find((asset) => asset.role === "hero") ?? null;
           textureImage = stagedReferenceAssets.assets.find((asset) => asset.role === "texture") ?? null;
@@ -338,8 +353,18 @@ export async function runCli(argv, suppliedDependencies = {}) {
           exitCode: 0,
           value: { brief, project, themeFile: prepared.data.output, provider: prepared },
         };
+      } catch (error) {
+        prepareError = error;
+        throw error;
       } finally {
-        await stagedReferenceAssets?.cleanup();
+        try {
+          await referenceSession?.cleanup();
+        } catch (cleanupError) {
+          if (prepareError) {
+            throw combineReferenceCleanupError(cleanupError, prepareError);
+          }
+          throw cleanupError;
+        }
       }
     }
 

@@ -1,9 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 
+import {
+  assertBoundedAssetSize,
+  MAX_THEME_ASSET_BYTES,
+  readBoundedHandle,
+} from "./bounded-file.mjs";
 import { ThemeSkillError } from "./errors.mjs";
-import { writeAll } from "./reference-assets.mjs";
 
 const MEDIA_TYPES = new Map([
   [".png", "image/png"],
@@ -16,7 +20,7 @@ function mismatch(message, details) {
   return new ThemeSkillError("THEME_ASSET_SNAPSHOT_MISMATCH", message, details);
 }
 
-function validateSnapshot(snapshot, imageId) {
+function validateSnapshot(snapshot, imageId, maxAssetBytes) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     throw new ThemeSkillError(
       "THEME_ASSET_SNAPSHOT_INVALID",
@@ -30,7 +34,7 @@ function validateSnapshot(snapshot, imageId) {
     snapshot.role !== imageId || snapshot.name !== `${imageId}${extension}` ||
     !expectedMediaType || snapshot.mediaType !== expectedMediaType ||
     typeof snapshot.path !== "string" || snapshot.path.trim().length === 0 ||
-    !Number.isSafeInteger(snapshot.size) || snapshot.size < 0 ||
+    !Number.isSafeInteger(snapshot.size) ||
     !/^[0-9a-f]{64}$/.test(snapshot.sha256 ?? "")
   ) {
     throw new ThemeSkillError(
@@ -39,34 +43,34 @@ function validateSnapshot(snapshot, imageId) {
       { imageId, snapshot },
     );
   }
+  assertBoundedAssetSize(snapshot.size, {
+    path: snapshot.path,
+    role: imageId,
+    maxBytes: maxAssetBytes,
+  });
   return { ...snapshot, path: resolve(snapshot.path) };
 }
 
-async function hashOrdinaryFile(filename) {
+async function assertOrdinaryPath(filename) {
   const details = await lstat(filename);
   if (!details.isFile() || details.isSymbolicLink()) {
-    throw mismatch("目标主题资产必须是普通文件。", { path: filename });
+    throw mismatch("主题资产必须是普通文件。", { path: filename });
   }
-  const handle = await open(filename, "r");
-  const hash = createHash("sha256");
-  const buffer = Buffer.allocUnsafe(64 * 1024);
-  let position = 0;
+}
+
+async function ordinaryFileExists(filename) {
   try {
-    while (true) {
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
-      if (bytesRead === 0) break;
-      hash.update(buffer.subarray(0, bytesRead));
-      position += bytesRead;
-    }
-  } finally {
-    await handle.close();
+    await assertOrdinaryPath(filename);
+    return true;
+  } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
   }
-  return { size: position, sha256: hash.digest("hex") };
 }
 
 function assertExpected(actual, expected, path) {
   if (actual.size !== expected.size || actual.sha256 !== expected.sha256) {
-    throw mismatch("目标主题资产与 staging snapshot metadata 不一致。", {
+    throw mismatch("主题资产与 staging snapshot metadata 不一致。", {
       path,
       expectedSize: expected.size,
       actualSize: actual.size,
@@ -76,45 +80,115 @@ function assertExpected(actual, expected, path) {
   }
 }
 
+async function readExpectedFile(filename, expected, maxAssetBytes) {
+  await assertOrdinaryPath(filename);
+  const handle = await open(filename, "r");
+  try {
+    const actual = await readBoundedHandle(handle, {
+      path: filename,
+      role: expected.role,
+      expectedSize: expected.size,
+      maxBytes: maxAssetBytes,
+      changedCode: "THEME_ASSET_SNAPSHOT_MISMATCH",
+    });
+    assertExpected(actual, expected, filename);
+    return actual;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function restoreBackup(renameFile, backupPath, finalPath) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await renameFile(backupPath, finalPath);
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 export async function commitStagedThemeAsset(
   { projectDir, imageId, snapshot },
-  { afterSourceRead = null, createId = randomUUID } = {},
+  {
+    afterSourceRead = null,
+    createId = randomUUID,
+    renameFile = rename,
+    removeFile = rm,
+    maxAssetBytes = MAX_THEME_ASSET_BYTES,
+  } = {},
 ) {
-  const expected = validateSnapshot(snapshot, imageId);
+  const expected = validateSnapshot(snapshot, imageId, maxAssetBytes);
   const assetDirectory = join(resolve(projectDir), "assets");
   const finalPath = join(assetDirectory, expected.name);
-  const temporaryPath = join(assetDirectory, `.${imageId}-${createId()}.tmp`);
+  const operationId = String(createId());
+  if (!/^[A-Za-z0-9-]+$/.test(operationId)) {
+    throw new ThemeSkillError(
+      "THEME_ASSET_SNAPSHOT_INVALID",
+      "theme asset commit id 无效。",
+      { imageId },
+    );
+  }
+  const temporaryPath = join(assetDirectory, `.${imageId}-${operationId}.tmp`);
+  const backupPath = join(assetDirectory, `.${imageId}-${operationId}.backup`);
   let temporaryExists = false;
+  let backupExists = false;
   let source = null;
   let destination = null;
   try {
     await mkdir(assetDirectory, { recursive: true });
+    await assertOrdinaryPath(expected.path);
     source = await open(expected.path, "r");
     destination = await open(temporaryPath, "wx", 0o600);
     temporaryExists = true;
-    const buffer = Buffer.allocUnsafe(64 * 1024);
-    let position = 0;
-    while (true) {
-      const { bytesRead } = await source.read(buffer, 0, buffer.length, position);
-      if (bytesRead === 0) break;
-      await writeAll(destination, buffer.subarray(0, bytesRead), position);
-      position += bytesRead;
-      await afterSourceRead?.({ path: expected.path, bytesRead: position });
-    }
+    const copied = await readBoundedHandle(source, {
+      path: expected.path,
+      role: expected.role,
+      expectedSize: expected.size,
+      destination,
+      afterReadChunk: afterSourceRead,
+      maxBytes: maxAssetBytes,
+      changedCode: "THEME_ASSET_SNAPSHOT_MISMATCH",
+    });
+    assertExpected(copied, expected, expected.path);
     await destination.sync();
     await source.close();
     source = null;
     await destination.close();
     destination = null;
 
-    assertExpected(await hashOrdinaryFile(temporaryPath), expected, temporaryPath);
-    await rm(finalPath, { force: true });
-    await rename(temporaryPath, finalPath);
-    temporaryExists = false;
+    await readExpectedFile(temporaryPath, expected, maxAssetBytes);
+    if (await ordinaryFileExists(finalPath)) {
+      await renameFile(finalPath, backupPath);
+      backupExists = true;
+    }
+
     try {
-      assertExpected(await hashOrdinaryFile(finalPath), expected, finalPath);
+      await renameFile(temporaryPath, finalPath);
+      temporaryExists = false;
+      await readExpectedFile(finalPath, expected, maxAssetBytes);
+      if (backupExists) {
+        await removeFile(backupPath, { force: true });
+        backupExists = false;
+      }
     } catch (error) {
-      await rm(finalPath, { force: true }).catch(() => {});
+      await removeFile(finalPath, { force: true }).catch(() => {});
+      if (backupExists) {
+        try {
+          await restoreBackup(renameFile, backupPath, finalPath);
+          backupExists = false;
+        } catch (restoreError) {
+          throw mismatch("新主题资产提交失败，且旧 final 恢复失败。", {
+            path: finalPath,
+            backupPath,
+            cause: error?.code ?? error?.message,
+            restoreCause: restoreError?.code ?? restoreError?.message,
+          });
+        }
+      }
       throw error;
     }
     return `assets/${expected.name}`;
@@ -127,6 +201,9 @@ export async function commitStagedThemeAsset(
   } finally {
     await source?.close().catch(() => {});
     await destination?.close().catch(() => {});
-    if (temporaryExists) await rm(temporaryPath, { force: true }).catch(() => {});
+    if (temporaryExists) await removeFile(temporaryPath, { force: true }).catch(() => {});
+    if (backupExists && await ordinaryFileExists(finalPath).catch(() => false)) {
+      await removeFile(backupPath, { force: true }).catch(() => {});
+    }
   }
 }

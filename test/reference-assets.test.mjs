@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, appendFile, mkdtemp, open, rm, truncate, writeFile } from "node:fs/promises";
+import { access, appendFile, mkdtemp, open, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,6 +8,115 @@ import test from "node:test";
 import * as referenceAssets from "../src/reference-assets.mjs";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+
+test("bounded reads reject empty and over-limit assets without reading their contents", async () => {
+  assert.equal(typeof referenceAssets.readBoundedHandle, "function");
+  const root = await mkdtemp(join(tmpdir(), "reference-bounds-"));
+  const empty = join(root, "empty.png");
+  const overLimit = join(root, "over-limit.png");
+  let emptyHandle = null;
+  let overLimitHandle = null;
+  try {
+    await writeFile(empty, Buffer.alloc(0));
+    await writeFile(overLimit, Buffer.alloc(9, 0x68));
+    emptyHandle = await open(empty, "r");
+    overLimitHandle = await open(overLimit, "r");
+
+    await assert.rejects(
+      referenceAssets.readBoundedHandle(emptyHandle, {
+        path: empty,
+        role: "reference",
+        maxBytes: 8,
+      }),
+      { code: "THEME_ASSET_SIZE_INVALID" },
+    );
+    await assert.rejects(
+      referenceAssets.readBoundedHandle(overLimitHandle, {
+        path: overLimit,
+        role: "hero",
+        maxBytes: 8,
+      }),
+      { code: "THEME_ASSET_SIZE_INVALID" },
+    );
+  } finally {
+    await emptyHandle?.close();
+    await overLimitHandle?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("bounded reads stop at the declared size and reject a continuously growing source", async () => {
+  assert.equal(typeof referenceAssets.readBoundedHandle, "function");
+  let requestedBytes = 0;
+  let reads = 0;
+  const stat = (size) => ({
+    dev: 1n,
+    ino: 2n,
+    size: BigInt(size),
+    mtimeNs: 3n,
+    ctimeNs: 4n,
+    isFile: () => true,
+  });
+  const handle = {
+    async stat() {
+      return stat(reads === 0 ? 8 : 9);
+    },
+    async read(buffer, offset, length, position) {
+      requestedBytes += length;
+      reads += 1;
+      if (position < 8) {
+        const bytesRead = Math.min(length, 8 - position);
+        buffer.fill(0x68, offset, offset + bytesRead);
+        return { bytesRead };
+      }
+      buffer[offset] = 0x67;
+      return { bytesRead: 1 };
+    },
+  };
+
+  await assert.rejects(
+    referenceAssets.readBoundedHandle(handle, {
+      path: "growing.png",
+      role: "reference",
+      expectedSize: 8,
+      maxBytes: 8,
+    }),
+    { code: "REFERENCE_ASSET_CHANGED_DURING_READ" },
+  );
+  assert.equal(requestedBytes, 9);
+  assert.equal(reads, 2);
+});
+
+test("one reference session keeps the original snapshot hash for every reuse comparison", async () => {
+  assert.equal(typeof referenceAssets.createReferenceAssetSession, "function");
+  const root = await mkdtemp(join(tmpdir(), "reference-session-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const originalBytes = Buffer.from("original private reference bytes");
+  let session = null;
+  try {
+    await writeFile(reference, originalBytes);
+    session = await referenceAssets.createReferenceAssetSession({ referencePath: reference });
+    assert.notEqual(session.reference.path, reference);
+    assert.equal(session.reference.sha256, sha256(originalBytes));
+    assert.deepEqual(await readFile(session.reference.path), originalBytes);
+
+    await writeFile(reference, "replacement reference bytes");
+    await writeFile(hero, originalBytes);
+    await assert.rejects(
+      session.stageFinalAssets([{ role: "hero", path: hero }]),
+      (error) => {
+        assert.equal(error.code, "REFERENCE_ASSET_REUSE_FORBIDDEN");
+        assert.equal(error.details.referenceSha256, session.reference.sha256);
+        assert.equal(error.details.assetSha256, session.reference.sha256);
+        return true;
+      },
+    );
+  } finally {
+    await session?.cleanup();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("returns verified snapshot metadata for each staged final asset", async () => {
   const root = await mkdtemp(join(tmpdir(), "reference-metadata-"));
@@ -151,7 +260,7 @@ test("rehashes each closed staged file and rejects post-write corruption", async
   }
 });
 
-test("cleanup retries removal after a transient failure and only then marks itself complete", async () => {
+test("cleanup automatically retries a transient removal failure before marking complete", async () => {
   const root = await mkdtemp(join(tmpdir(), "reference-cleanup-retry-"));
   const reference = join(root, "reference.png");
   const hero = join(root, "hero.png");
@@ -171,13 +280,52 @@ test("cleanup retries removal after a transient failure and only then marks itse
       },
     });
 
-    await assert.rejects(staged.cleanup(), { code: "EBUSY" });
-    await access(staged.directory);
     await staged.cleanup();
     assert.equal(attempts, 2);
     await assert.rejects(access(staged.directory), { code: "ENOENT" });
   } finally {
     await rm(staged?.directory ?? join(root, "missing"), { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("cleanup reports its staging root after three failures and remains retryable", async () => {
+  const root = await mkdtemp(join(tmpdir(), "reference-cleanup-persistent-"));
+  const reference = join(root, "reference.png");
+  let attempts = 0;
+  let keepFailing = true;
+  let session = null;
+  try {
+    await writeFile(reference, "private reference");
+    session = await referenceAssets.createReferenceAssetSession({ referencePath: reference }, {
+      removeDirectory: async (path, options) => {
+        attempts += 1;
+        if (keepFailing) {
+          throw Object.assign(new Error("persistent remove failure"), { code: "EBUSY" });
+        }
+        return rm(path, options);
+      },
+    });
+
+    await assert.rejects(
+      session.cleanup(),
+      (error) => {
+        assert.equal(error.code, "REFERENCE_ASSET_CLEANUP_FAILED");
+        assert.equal(error.details.stagingRoot, session.directory);
+        assert.equal(error.details.attempts, 3);
+        return true;
+      },
+    );
+    assert.equal(attempts, 3);
+    await access(session.directory);
+
+    keepFailing = false;
+    await session.cleanup();
+    assert.equal(attempts, 4);
+    await assert.rejects(access(session.directory), { code: "ENOENT" });
+  } finally {
+    keepFailing = false;
+    await session?.cleanup().catch(() => {});
     await rm(root, { recursive: true, force: true });
   }
 });

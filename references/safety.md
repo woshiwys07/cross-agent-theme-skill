@@ -22,10 +22,12 @@
 
 ## 参考资产 staging 边界
 
-- 参考图工作流会先同时打开 reference 与全部最终 hero/texture 的 `FileHandle`，再从这些句柄取得身份和内容快照。每次读取前后都比较可用的 dev/ino/size/mtime/ctime，累计读取字节必须等于起始 size，并要求基线、快照和验证三遍读取的散列一致；每个最终资产从同一个已打开句柄边计算 SHA-256 边写固定安全文件名，所有短写都必须循环补齐，零字节写入立即失败。
-- staging 使用新建的唯一普通目录以减少碰撞，但 Windows 上的 `chmod` 或默认 ACL 不是隔离保证，也不作为安全门禁。staged 文件关闭后必须重新计算实际 size/SHA-256；与流式结果不同、读取期间增长/截断/原地改写，或 reference 与最终资产同路径、同身份、同内容时，全部删除 staging 并稳定拒绝。
-- generator 接收 `{path,name,mediaType,size,sha256}` snapshot metadata 和不含 `imagePath` 的 `generated-image` ThemeBrief。WorkBuddy/TraeWork 先把 staged source 写入项目资产目录内的唯一临时文件，对临时目标实际重算 size/SHA-256，精确匹配后才 rename 为最终 hero/texture，并再次复核最终文件；不匹配时删除临时文件且最终路径不得出现坏内容。
-- 无论 generator 或 Provider prepare 成功还是失败，CLI 都必须在 `finally` 中清理 staging。清理只有在 `rm` 成功后才标记完成；瞬时失败必须允许重试，不能因一次失败永久跳过后续清理。
+- CLI 先从原 reference 的同一个已打开 `FileHandle` 建立 reference session 快照，再从该快照提取 palette；后续 hero/texture 复用判断直接比较 session 保存的 reference SHA-256、原路径与文件身份，不再按原 reference 路径重新打开。每个输入都要求基线、快照和验证三遍读取的散列一致。
+- reference、hero、texture、staged source、目标临时文件与 final 都必须大于 0 字节且不超过 64 MiB。每遍只读取起始或声明 size：提前 EOF 失败，读满后仅在 size 偏移探测 1 字节，再核对 dev/ino/size/mtime/ctime；禁止以追随 EOF 的方式无限读取增长文件。所有短写必须循环补齐，零字节写入立即失败。
+- staging 使用新建的唯一普通目录以减少碰撞，但 Windows 上的 `chmod` 或默认 ACL 不是隔离保证，也不作为安全门禁。staged 文件关闭后必须重新计算实际 size/SHA-256；与流式结果不同、读取期间增长/截断/原地改写，或最终资产与 reference session 的原路径、原身份、snapshot 内容相同，均稳定拒绝。
+- generator 只接收 `{path,name,mediaType,size,sha256}` generated snapshot metadata 和不含 `imagePath` 的 `generated-image` ThemeBrief。WorkBuddy/TraeWork 在受信任 output root 的 assets 目录内先验证唯一临时文件；存在旧 final 时先同目录 rename 为唯一 backup，临时文件 promotion 或最终复核失败必须恢复 backup，成功后删除 backup。
+- 无论 generator 或 Provider prepare 成功还是失败，CLI 都必须在 `finally` 中清理同一个 reference session。清理单次调用内最多立即尝试 3 次，只有 `rm` 成功才标记完成；持续失败以 `REFERENCE_ASSET_CLEANUP_FAILED` 报告 staging root，并在构建同时失败时保留原错误。
+- output root 必须由调用方保证受信任且不受任意外部写者控制。本函数只保证本次 prepare 调用期间的 snapshot/commit 一致性；返回后若外部进程任意改写文件，不承诺路径内容永久不可变。
 
 ## 输入与外部动作禁令
 
