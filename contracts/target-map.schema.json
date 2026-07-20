@@ -1,0 +1,21 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://cross-agent-theme.local/contracts/target-map.schema.json",
+  "title":"TargetMap","type":"object","additionalProperties":false,
+  "required":["schemaVersion","target","renderer","surfaces"],
+  "properties":{
+    "schemaVersion":{"const":1},"target":{"type":"object"},"renderer":{"type":"object"},
+    "surfaces":{"type":"object","additionalProperties":false,
+      "required":["shell","sidebar","workspace","home","conversation","messages","composer","editor","code-surface","overlay","settings"],
+      "properties":{
+        "shell":{"$ref":"#/$defs/surface"},"sidebar":{"$ref":"#/$defs/surface"},
+        "workspace":{"$ref":"#/$defs/surface"},"home":{"$ref":"#/$defs/surface"},
+        "conversation":{"$ref":"#/$defs/surface"},"messages":{"$ref":"#/$defs/surface"},
+        "composer":{"$ref":"#/$defs/surface"},"editor":{"$ref":"#/$defs/surface"},
+        "code-surface":{"$ref":"#/$defs/surface"},"overlay":{"$ref":"#/$defs/surface"},
+        "settings":{"$ref":"#/$defs/surface"}
+      }
+    }
+  },
+  "$defs":{"surface":{"type":"object","additionalProperties":false,"required":["status","landmarks","notes"],"properties":{"status":{"enum":["found","optional","unsupported"]},"landmarks":{"type":"array","items":{"type":"string"}},"notes":{"type":"array","items":{"type":"string"}}}}}
+}

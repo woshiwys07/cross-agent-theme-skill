@@ -1,0 +1,61 @@
+{
+  "theme-brief": {
+    "schemaVersion": 1,
+    "id": "sakura-glass",
+    "displayName": "樱花玻璃",
+    "version": "1.0.0",
+    "mode": "light",
+    "colors": {"background":"#FFF8FA","surface":"#FFFDFE","surfaceStrong":"#FFFFFF","sidebar":"#F9EAF0","text":"#35272D","muted":"#745D67","accent":"#C14773","accentSoft":"#F5D7E2","border":"#E4B5C6","shadow":"#4B263226"},
+    "appearance": {"fontFamily":"system-ui","radius":16,"surfaceOpacity":0.86,"blur":18,"motion":"reduced-safe"},
+    "assets": {"hero":"hero.png","texture":"texture.png","preview":"preview.webp"},
+    "contrast": {"text":14.01,"muted":5.92,"control":4.69,"focus":4.69},
+    "source": {"type":"preset","generator":"GPT Image 2"},
+    "license": {"spdx":"CC0-1.0","redistribution":true}
+  },
+  "target-research": {
+    "schemaVersion": 1,
+    "target": {"software":"Example","os":"Windows 11","version":"1.0.0","build":"100","installType":"user"},
+    "officialEntrypoints": [],
+    "communityProjects": [],
+    "candidates": [],
+    "selectedPath": {"provider":"none","status":"research-required","reason":"no verified path"},
+    "risks": [],
+    "stopConditions": ["closed-canvas-without-provider"],
+    "status": "research-required"
+  },
+  "target-map": {
+    "schemaVersion": 1,
+    "target": {"software":"Example","version":"1.0.0"},
+    "renderer": {"type":"electron","shadowDom":"open","canvas":false,"nativeBoundaries":[]},
+    "surfaces": {
+      "shell":{"status":"found","landmarks":["#root"],"notes":[]},
+      "sidebar":{"status":"found","landmarks":["[data-sidebar]"],"notes":[]},
+      "workspace":{"status":"found","landmarks":["main"],"notes":[]},
+      "home":{"status":"found","landmarks":["[data-home]"],"notes":[]},
+      "conversation":{"status":"found","landmarks":["[data-chat]"],"notes":[]},
+      "messages":{"status":"found","landmarks":["[data-message-list]"],"notes":[]},
+      "composer":{"status":"found","landmarks":["[data-composer]"],"notes":[]},
+      "editor":{"status":"found","landmarks":["[contenteditable=true]"],"notes":[]},
+      "code-surface":{"status":"found","landmarks":["pre"],"notes":[]},
+      "overlay":{"status":"found","landmarks":["[role=dialog]"],"notes":[]},
+      "settings":{"status":"found","landmarks":["[data-settings]"],"notes":[]}
+    }
+  },
+  "coverage-contract": {
+    "schemaVersion": 1,
+    "target":{"software":"Example","version":"1.0.0"},
+    "contexts":[{"name":"home","when":{"any":["[data-home]"]},"required":[{"name":"workspace","surface":"workspace","any":["main"]}],"recommended":[]}]
+  },
+  "acceptance-report": {
+    "schemaVersion": 1,
+    "target":{"software":"Example","os":"Windows 11","version":"1.0.0"},
+    "provider":{"id":"example","version":"1.0.0"},
+    "theme":{"id":"sakura-glass","source":"preset"},
+    "phases":{"qualification":"passed","restore":"passed","repeatedRestore":"passed","delivery":"passed"},
+    "results":{"technical":[],"visual":[],"interaction":[],"contrast":[]},
+    "attempts":[],
+    "receipts":{"apply":"apply.json","restore":"restore.json","finalApply":"final.json"},
+    "finalStatus":"passed-and-active",
+    "knownBoundaries":[]
+  }
+}

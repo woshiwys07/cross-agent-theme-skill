@@ -1,0 +1,13 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://cross-agent-theme.local/contracts/target-research.schema.json",
+  "title":"TargetResearch","type":"object","additionalProperties":false,
+  "required":["schemaVersion","target","officialEntrypoints","communityProjects","candidates","selectedPath","risks","stopConditions","status"],
+  "properties":{
+    "schemaVersion":{"const":1},"target":{"type":"object"},
+    "officialEntrypoints":{"type":"array"},"communityProjects":{"type":"array"},
+    "candidates":{"type":"array"},"selectedPath":{"type":"object"},
+    "risks":{"type":"array"},"stopConditions":{"type":"array"},
+    "status":{"enum":["verified","experimental","research-required"]}
+  }
+}

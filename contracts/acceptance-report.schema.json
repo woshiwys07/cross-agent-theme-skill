@@ -1,0 +1,13 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://cross-agent-theme.local/contracts/acceptance-report.schema.json",
+  "title":"AcceptanceReport","type":"object","additionalProperties":false,
+  "required":["schemaVersion","target","provider","theme","phases","results","attempts","receipts","finalStatus","knownBoundaries"],
+  "properties":{
+    "schemaVersion":{"const":1},"target":{"type":"object"},"provider":{"type":"object"},
+    "theme":{"type":"object"},"phases":{"type":"object"},"results":{"type":"object"},
+    "attempts":{"type":"array"},"receipts":{"type":"object"},
+    "finalStatus":{"enum":["passed-and-active","restored-after-failure","blocked-before-mutation"]},
+    "knownBoundaries":{"type":"array","items":{"type":"string"}}
+  }
+}
