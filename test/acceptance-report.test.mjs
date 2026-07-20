@@ -92,6 +92,43 @@ test("derives restored-after-failure from the failed round and successful restor
   });
 });
 
+test("derives qualification from the last verified round rather than any historical pass", () => {
+  const report = buildAcceptanceReport({
+    ...base,
+    trace: {
+      schemaVersion: 1,
+      events: [
+        { type: "approval-granted" },
+        { type: "qualification-applied", attempt: 1 },
+        { type: "qualification-verified", attempt: 1, passed: true },
+        { type: "restore-passed" },
+        { type: "qualification-applied", attempt: 2 },
+        { type: "qualification-verified", attempt: 2, passed: false },
+        { type: "restore-passed" },
+        { type: "delivered-restored" },
+      ],
+    },
+  });
+
+  assert.equal(report.finalStatus, "restored-after-failure");
+  assert.equal(report.phases.qualification, "not-passed");
+});
+
+test("reads the input trace once before validating and deriving the report", () => {
+  let reads = 0;
+  const input = {
+    ...base,
+    get trace() {
+      reads += 1;
+      if (reads > 1) throw new Error("trace was read more than once");
+      return activeTrace;
+    },
+  };
+
+  assert.equal(buildAcceptanceReport(input).finalStatus, "passed-and-active");
+  assert.equal(reads, 1);
+});
+
 test("rejects valid traces that have no terminal event", () => {
   assert.throws(
     () => buildAcceptanceReport({

@@ -12,18 +12,15 @@ const ATTEMPT_EVENTS = new Set([
 ]);
 
 function qualificationPhase(events) {
-  if (events.some((event) => event.type === "qualification-verified" && event.passed === true)) {
-    return "passed";
-  }
-  if (events.some((event) => event.type === "qualification-verified" && event.passed === false)) {
-    return "not-passed";
-  }
-  return "not-run";
+  const lastVerification = events.findLast((event) => event.type === "qualification-verified");
+  if (!lastVerification) return "not-run";
+  return lastVerification.passed === true ? "passed" : "not-passed";
 }
 
 export function buildAcceptanceReport(input) {
-  assertProtocolTrace(input?.trace);
-  const evaluated = validateProtocolTrace(input.trace);
+  const trace = input?.trace;
+  assertProtocolTrace(trace);
+  const evaluated = validateProtocolTrace(trace);
   if (!evaluated.terminal) {
     throw new ThemeSkillError(
       "PROTOCOL_TRACE_INCOMPLETE",
@@ -32,7 +29,7 @@ export function buildAcceptanceReport(input) {
     );
   }
 
-  const events = input.trace.events;
+  const events = trace.events;
   const report = {
     schemaVersion: 1,
     target: input.target,
