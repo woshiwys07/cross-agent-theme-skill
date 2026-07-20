@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/midnight-neon-hero.md",
+  "promptSha256": "77c1dac2d72a7130462d286090099f78b6f477fdc2093650a5ddc96f10318e4f",
+  "assets": {
+    "hero.png": {
+      "sha256": "5ee028ab1af03362fc1bccf059762515ff1f255d3e7b43eb1366f0bbc3485af8"
+    },
+    "texture.png": {
+      "sha256": "346bbc1c239f8e5ba06f749632bbbdfca466551acf50dfd542ca2dd5bb69f921"
+    },
+    "preview.webp": {
+      "sha256": "e2cd11c5ee78e5820f660a115f6de8c58245ca3e7f28ab012b13acfd8391af02"
+    }
+  }
+}

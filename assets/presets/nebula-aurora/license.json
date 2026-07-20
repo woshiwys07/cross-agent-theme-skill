@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/nebula-aurora-hero.md",
+  "promptSha256": "e9c346b3045d5fd831bac9d22f074f26c217e23f5c5e5bd52431d6f613639218",
+  "assets": {
+    "hero.png": {
+      "sha256": "cbb5790d54f2722dea108e0a8ddca9f61d8fb7d4b15cd5626b8eccdc8aec8f21"
+    },
+    "texture.png": {
+      "sha256": "f71c9b243c2b20d6f5001050794aac355a10cff9a692ebe141c9cde7419a1412"
+    },
+    "preview.webp": {
+      "sha256": "da254be15639b612750de377d78e6ee494436b268235bc771e90aebc4446c73c"
+    }
+  }
+}

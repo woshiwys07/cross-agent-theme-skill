@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cross-agent-theme.local/contracts/acceptance-report.schema.json",
+  "title": "AcceptanceReport",
+  "$comment": "This schema validates structure only. Full repository validation must use validateContract('acceptance-report', value) or the repository CLI so semantic key uniqueness, matrix coverage, attempt pairing, and terminal consistency are enforced.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "target", "provider", "theme", "phases", "results", "attempts",
+    "receipts", "finalStatus", "knownBoundaries"
+  ],
+  "$defs": {
+    "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "artifactPath": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?:/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)*$"
+    },
+    "evidencePath": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/artifactPath" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "imageEvidence": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256", "mediaType"],
+      "properties": {
+        "path": { "$ref": "#/$defs/artifactPath" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "mediaType": { "enum": ["image/png", "image/jpeg", "image/webp"] }
+      }
+    },
+    "technicalEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "check", "passed", "evidence"],
+      "properties": {
+        "phase": { "enum": ["qualification", "restore", "repeated-restore", "final-apply", "final-verify", "final-active"] },
+        "check": { "enum": ["compatible", "installed", "theme-id", "style-present", "missing-empty", "warnings-clear", "no-horizontal-overflow", "original-restored", "renderer-restored", "idempotent-restored", "applied", "full-matrix", "theme-active"] },
+        "passed": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/evidencePath" }
+      }
+    },
+    "visualEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "page", "passed", "screenshot"],
+      "properties": {
+        "phase": { "enum": ["qualification", "final"] },
+        "page": { "enum": ["welcome", "conversation", "long-conversation", "table", "code", "quote", "menu", "modal", "settings"] },
+        "passed": { "type": "boolean" },
+        "screenshot": { "$ref": "#/$defs/imageEvidence" }
+      }
+    },
+    "interactionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "check", "passed", "evidence"],
+      "properties": {
+        "phase": { "enum": ["qualification", "final"] },
+        "check": { "enum": ["input-not-sent", "input-cleared", "focus-ring", "vertical-scroll", "horizontal-overflow", "menu", "modal", "settings-navigation"] },
+        "passed": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/evidencePath" }
+      }
+    },
+    "contrastEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "category", "page", "ratio", "threshold", "passed", "evidence"],
+      "properties": {
+        "phase": { "enum": ["qualification", "final"] },
+        "category": { "enum": ["body-text", "large-text", "non-text"] },
+        "page": { "enum": ["welcome", "conversation", "long-conversation", "table", "code", "quote", "menu", "modal", "settings"] },
+        "ratio": { "type": "number", "minimum": 0 },
+        "threshold": { "type": "number", "exclusiveMinimum": 0 },
+        "passed": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/evidencePath" }
+      },
+      "allOf": [
+        { "if": { "required": ["category"], "properties": { "category": { "const": "body-text" } } }, "then": { "properties": { "threshold": { "const": 4.5 }, "ratio": { "minimum": 4.5 } } } },
+        { "if": { "required": ["category"], "properties": { "category": { "const": "large-text" } } }, "then": { "properties": { "threshold": { "const": 3 }, "ratio": { "minimum": 3 } } } },
+        { "if": { "required": ["category"], "properties": { "category": { "const": "non-text" } } }, "then": { "properties": { "threshold": { "const": 3 }, "ratio": { "minimum": 3 } } } }
+      ]
+    },
+    "attempt": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "attempt"], "properties": { "type": { "const": "qualification-applied" }, "attempt": { "type": "integer", "minimum": 1, "maximum": 3 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "attempt", "passed"], "properties": { "type": { "const": "qualification-verified" }, "attempt": { "type": "integer", "minimum": 1, "maximum": 3 }, "passed": { "type": "boolean" } } }
+      ]
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["software", "os", "version"],
+      "properties": {
+        "software": { "$ref": "#/$defs/nonBlank" },
+        "os": { "$ref": "#/$defs/nonBlank" },
+        "version": { "$ref": "#/$defs/nonBlank" }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlank" },
+        "version": { "$ref": "#/$defs/nonBlank" }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlank" },
+        "source": { "$ref": "#/$defs/nonBlank" }
+      }
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["qualification", "restore", "repeatedRestore", "delivery"],
+      "properties": {
+        "qualification": { "enum": ["passed", "not-passed", "not-run"] },
+        "restore": { "enum": ["passed", "not-run"] },
+        "repeatedRestore": { "enum": ["passed", "not-run"] },
+        "delivery": { "enum": ["passed", "not-active"] }
+      }
+    },
+    "results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["technical", "visual", "interaction", "contrast"],
+      "properties": {
+        "technical": { "type": "array", "items": { "$ref": "#/$defs/technicalEvidence" } },
+        "visual": { "type": "array", "items": { "$ref": "#/$defs/visualEvidence" } },
+        "interaction": { "type": "array", "items": { "$ref": "#/$defs/interactionEvidence" } },
+        "contrast": { "type": "array", "items": { "$ref": "#/$defs/contrastEvidence" } }
+      }
+    },
+    "attempts": { "type": "array", "items": { "$ref": "#/$defs/attempt" } },
+    "receipts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apply": { "$ref": "#/$defs/evidencePath" },
+        "restore": { "$ref": "#/$defs/evidencePath" },
+        "repeatedRestore": { "$ref": "#/$defs/evidencePath" },
+        "finalApply": { "$ref": "#/$defs/evidencePath" },
+        "finalVerify": { "$ref": "#/$defs/evidencePath" }
+      }
+    },
+    "finalStatus": { "enum": ["passed-and-active", "restored-after-failure", "blocked-before-mutation"] },
+    "knownBoundaries": { "type": "array", "items": { "$ref": "#/$defs/nonBlank" } }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["finalStatus"], "properties": { "finalStatus": { "const": "passed-and-active" } } },
+      "then": {
+        "properties": {
+          "phases": { "properties": { "qualification": { "const": "passed" }, "restore": { "const": "passed" }, "repeatedRestore": { "const": "passed" }, "delivery": { "const": "passed" } } },
+          "attempts": { "contains": { "required": ["type", "passed"], "properties": { "type": { "const": "qualification-verified" }, "passed": { "const": true } } } },
+          "receipts": { "minProperties": 5, "maxProperties": 5, "required": ["apply", "restore", "repeatedRestore", "finalApply", "finalVerify"] },
+          "results": {
+            "properties": {
+              "technical": {
+                "minItems": 14, "maxItems": 14, "uniqueItems": true,
+                "items": { "allOf": [{ "$ref": "#/$defs/technicalEvidence" }, { "properties": { "passed": { "const": true } } }] },
+                "allOf": [
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 7 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "restore" } } }, "minContains": 2 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "repeated-restore" } } }, "minContains": 2 },
+                  { "contains": { "required": ["phase", "check"], "properties": { "phase": { "const": "final-apply" }, "check": { "const": "applied" } } } },
+                  { "contains": { "required": ["phase", "check"], "properties": { "phase": { "const": "final-verify" }, "check": { "const": "full-matrix" } } } },
+                  { "contains": { "required": ["phase", "check"], "properties": { "phase": { "const": "final-active" }, "check": { "const": "theme-active" } } } }
+                ]
+              },
+              "visual": {
+                "minItems": 18, "maxItems": 18, "uniqueItems": true,
+                "items": { "allOf": [{ "$ref": "#/$defs/visualEvidence" }, { "properties": { "passed": { "const": true } } }] },
+                "allOf": [
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 9 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "final" } } }, "minContains": 9 },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "welcome" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "conversation" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "long-conversation" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "table" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "code" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "quote" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "menu" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "modal" } } } },
+                  { "contains": { "required": ["page"], "properties": { "page": { "const": "settings" } } } }
+                ]
+              },
+              "interaction": {
+                "minItems": 16, "maxItems": 16, "uniqueItems": true,
+                "items": { "allOf": [{ "$ref": "#/$defs/interactionEvidence" }, { "properties": { "passed": { "const": true } } }] },
+                "allOf": [
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 8 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "final" } } }, "minContains": 8 },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "input-not-sent" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "input-cleared" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "focus-ring" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "vertical-scroll" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "horizontal-overflow" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "menu" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "modal" } } } },
+                  { "contains": { "required": ["check"], "properties": { "check": { "const": "settings-navigation" } } } }
+                ]
+              },
+              "contrast": {
+                "minItems": 54, "maxItems": 54, "uniqueItems": true,
+                "items": { "allOf": [{ "$ref": "#/$defs/contrastEvidence" }, { "properties": { "passed": { "const": true } } }] },
+                "allOf": [
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 27 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "final" } } }, "minContains": 27 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "body-text" } } }, "minContains": 18 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "large-text" } } }, "minContains": 18 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "non-text" } } }, "minContains": 18 }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["finalStatus"], "properties": { "finalStatus": { "const": "blocked-before-mutation" } } },
+      "then": {
+        "properties": {
+          "phases": { "properties": { "qualification": { "const": "not-run" }, "restore": { "const": "not-run" }, "repeatedRestore": { "const": "not-run" }, "delivery": { "const": "not-active" } } },
+          "attempts": { "maxItems": 0 },
+          "results": { "properties": { "technical": { "maxItems": 0 }, "visual": { "maxItems": 0 }, "interaction": { "maxItems": 0 }, "contrast": { "maxItems": 0 } } },
+          "receipts": { "maxProperties": 0 }
+        }
+      }
+    },
+    {
+      "if": { "required": ["finalStatus"], "properties": { "finalStatus": { "const": "restored-after-failure" } } },
+      "then": {
+        "properties": {
+          "phases": { "properties": { "qualification": { "const": "not-passed" }, "restore": { "const": "passed" }, "repeatedRestore": { "const": "not-run" }, "delivery": { "const": "not-active" } } },
+          "attempts": { "contains": { "required": ["type", "passed"], "properties": { "type": { "const": "qualification-verified" }, "passed": { "const": false } } } },
+          "receipts": { "minProperties": 2, "maxProperties": 2, "required": ["apply", "restore"] },
+          "results": {
+            "properties": {
+              "technical": {
+                "minItems": 2,
+                "maxItems": 2,
+                "allOf": [
+                  { "contains": { "required": ["phase", "check", "passed"], "properties": { "phase": { "const": "restore" }, "check": { "const": "original-restored" }, "passed": { "const": true } } } },
+                  { "contains": { "required": ["phase", "check", "passed"], "properties": { "phase": { "const": "restore" }, "check": { "const": "renderer-restored" }, "passed": { "const": true } } } }
+                ],
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/$defs/technicalEvidence" },
+                    { "properties": { "phase": { "const": "restore" }, "passed": { "const": true } } }
+                  ]
+                }
+              },
+              "visual": { "maxItems": 0 },
+              "interaction": { "maxItems": 0 },
+              "contrast": { "maxItems": 0 }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

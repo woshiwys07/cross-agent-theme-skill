@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/sakura-glass-hero.md",
+  "promptSha256": "2a1feda998100b13b16fec99dd43eb18e06f72988a9964f8b1d985513f4dc9d2",
+  "assets": {
+    "hero.png": {
+      "sha256": "4ece8ee0266e78ff4204957b348763be29f3b7a70325d4ed613c574a85b7916f"
+    },
+    "texture.png": {
+      "sha256": "c2d82bae88afebb6ce55e4e7c348afc8f235af4dc02966593d352b55f0d34969"
+    },
+    "preview.webp": {
+      "sha256": "b1da95669e48bc721d0096878575cf2beea0a03d2ce8462131eca7691e34ec9d"
+    }
+  }
+}

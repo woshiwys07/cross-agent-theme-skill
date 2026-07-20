@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/forest-tea-hero.md",
+  "promptSha256": "84fe071d89f421b7f488648ce92c44a0b8cf202fe9981b4388dcc24de9c7c72b",
+  "assets": {
+    "hero.png": {
+      "sha256": "a9507318f879e57768126634a73d10be4b3a87168efc5b89eb8576a3dc160199"
+    },
+    "texture.png": {
+      "sha256": "6a0d1fb65f21580840d774e34efdbeca5fc51d40d874e4b1ccf2c2ede203b44f"
+    },
+    "preview.webp": {
+      "sha256": "20a22c8865a33e131376da76bddeeed224f06a442c00448ce116f6faed7edc70"
+    }
+  }
+}

@@ -1,17 +1,26 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { assertContract, readAndValidateContract } from "./contracts.mjs";
 import { ThemeSkillError } from "./errors.mjs";
 import { createCodeDrobeProvider } from "./providers/codedrobe.mjs";
+import { createTraeVsixProvider } from "./providers/trae-vsix.mjs";
 import { createOperationStore } from "./receipts.mjs";
+import {
+  combineReferenceCleanupError,
+  createReferenceAssetSession,
+} from "./reference-assets.mjs";
 import { loadRegistry, resolveSoftware } from "./registry.mjs";
 import {
   createThemeBrief,
   listPresets,
   loadPreset,
 } from "./theme-brief.mjs";
+import { resolveThemePackAssets } from "./theme-library.mjs";
 import { createWorkBuddyThemeProject } from "./theme-project.mjs";
+import { createTraeThemeProject } from "./trae-theme-project.mjs";
+import { createTraeWorkThemeProject } from "./traework-theme-project.mjs";
 
 const BOOLEAN_FLAGS = new Set(["json", "restart-existing", "approve-restart"]);
 const VALUE_FLAGS = new Set([
@@ -20,6 +29,7 @@ const VALUE_FLAGS = new Set([
   "preset",
   "description",
   "image",
+  "hero-image",
   "texture",
   "output",
   "port",
@@ -27,13 +37,17 @@ const VALUE_FLAGS = new Set([
   "screenshot",
   "timeout-ms",
   "app-path",
+  "user-data-dir",
+  "extensions-dir",
+  "contract",
+  "input",
 ]);
 
 function parseArguments(argv) {
   const [command, ...tokens] = argv;
   if (!command || command.startsWith("--")) {
     throw new ThemeSkillError("CLI_COMMAND_REQUIRED", "缺少命令。", {
-      commands: ["presets", "discover", "prepare", "inspect", "apply", "verify", "restore"],
+      commands: ["presets", "discover", "prepare", "inspect", "apply", "verify", "restore", "validate-contract"],
     });
   }
 
@@ -75,15 +89,28 @@ function failure(error) {
   };
 }
 
+const codedrobeProvider = createCodeDrobeProvider();
+const traeVsixProvider = createTraeVsixProvider();
+
 const DEFAULT_DEPENDENCIES = {
+  readAndValidateContract,
   listPresets,
   loadPreset,
   loadRegistry,
   resolveSoftware,
   createThemeBrief,
+  resolveThemePackAssets,
   createWorkBuddyThemeProject,
+  createTraeThemeProject,
+  createTraeWorkThemeProject,
   createOperationStore,
-  provider: createCodeDrobeProvider(),
+  assertContract,
+  createReferenceAssetSession,
+  provider: codedrobeProvider,
+  providers: {
+    codedrobe: codedrobeProvider,
+    "trae-vsix": traeVsixProvider,
+  },
   registryUrl: new URL("../registry/software.json", import.meta.url),
   runtimeRoot: fileURLToPath(new URL("../runtime/", import.meta.url)),
   readReceipt: async (filename) => JSON.parse(await readFile(filename, "utf8")),
@@ -105,27 +132,36 @@ function numericFlag(flags, name) {
   return value;
 }
 
-async function resolveTarget(dependencies, softwareQuery) {
+async function resolveTarget(dependencies, softwareQuery, preferredProviderId = null) {
   const registry = await dependencies.loadRegistry(dependencies.registryUrl);
   const software = dependencies.resolveSoftware(registry, softwareQuery);
-  const binding = software.providerBindings?.find(
-    (item) => item.provider === dependencies.provider.id,
-  );
-  if (!binding) {
+  const binding = (software.providerBindings ?? []).find((item) => {
+    if (preferredProviderId && item.provider !== preferredProviderId) return false;
+    return (
+      dependencies.provider?.id === item.provider ||
+      dependencies.providers?.[item.provider] !== undefined
+    );
+  });
+  const provider = binding
+    ? dependencies.provider?.id === binding.provider
+      ? dependencies.provider
+      : dependencies.providers?.[binding.provider]
+    : null;
+  if (!binding || !provider) {
     throw new ThemeSkillError(
       "PROVIDER_BINDING_NOT_FOUND",
-      `${software.displayName ?? software.softwareId} 没有 CodeDrobe Provider 绑定。`,
+      `${software.displayName ?? software.softwareId} 没有可用的 Provider 绑定。`,
     );
   }
-  return { software, appId: binding.providerAppId };
+  return { software, binding, provider, appId: binding.providerAppId };
 }
 
 function themeInput(flags) {
   if (flags.preset) {
-    if (flags.description) {
+    if (flags.description || flags.image) {
       throw new ThemeSkillError(
         "THEME_SOURCE_CONFLICT",
-        "--preset 不能与 --description 同时使用。",
+        "--preset 不能与 --description 或 --image 同时作为主题来源。",
       );
     }
     return { preset: flags.preset };
@@ -143,10 +179,42 @@ function themeInput(flags) {
   );
 }
 
+function generatedAssetPath(role, filename) {
+  if (filename && typeof filename === "object") return `assets/${filename.name}`;
+  const extension = extname(filename).toLocaleLowerCase();
+  return `assets/${role}${extension}`;
+}
+
+function generatedImageBrief(brief, { heroImage, textureImage }) {
+  if (brief?.source?.type !== "image") return brief;
+  return {
+    ...brief,
+    assets: {
+      ...brief.assets,
+      hero: heroImage ? generatedAssetPath("hero", heroImage) : brief.assets?.hero ?? null,
+      texture: textureImage
+        ? generatedAssetPath("texture", textureImage)
+        : brief.assets?.texture ?? null,
+      preview: brief.assets?.preview ?? null,
+    },
+    source: {
+      type: "generated-image",
+      palette: brief.source.palette,
+      generator: "local-reference-regeneration",
+    },
+  };
+}
+
 export async function runCli(argv, suppliedDependencies = {}) {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...suppliedDependencies };
   try {
     const { command, flags } = parseArguments(argv);
+    if (command === "validate-contract") {
+      const kind = requiredFlag(flags, "contract");
+      const filename = resolve(requiredFlag(flags, "input"));
+      const contract = await dependencies.readAndValidateContract(kind, filename);
+      return { exitCode: 0, value: { valid: true, kind, filename, contract } };
+    }
     if (command === "presets") {
       const ids = await dependencies.listPresets();
       const value = await Promise.all(ids.map((id) => dependencies.loadPreset(id)));
@@ -164,11 +232,11 @@ export async function runCli(argv, suppliedDependencies = {}) {
     }
 
     if (command === "discover") {
-      const { appId } = await resolveTarget(
+      const { appId, provider } = await resolveTarget(
         dependencies,
         requiredFlag(flags, "software"),
       );
-      const value = await dependencies.provider.discover({
+      const value = await provider.discover({
         appId,
         appPath: flags["app-path"] ?? null,
       });
@@ -176,46 +244,148 @@ export async function runCli(argv, suppliedDependencies = {}) {
     }
 
     if (command === "prepare") {
-      const { appId } = await resolveTarget(
+      const { appId, provider } = await resolveTarget(
         dependencies,
         requiredFlag(flags, "software"),
       );
-      if (appId !== "workbuddy") {
+      if (!["workbuddy", "trae-solo-cn", "traework"].includes(appId)) {
         throw new ThemeSkillError(
           "TARGET_NOT_IMPLEMENTED",
           "MVP 只实现 WorkBuddy 主题项目生成。",
         );
       }
-      const brief = await dependencies.createThemeBrief(themeInput(flags));
-      const outputDirectory = resolve(
-        flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
-      );
-      const project = await dependencies.createWorkBuddyThemeProject({
-        brief,
-        outputDir: outputDirectory,
-        heroImage: flags.image ?? null,
-        textureImage: flags.texture ?? null,
-      });
-      const themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
-      const prepared = await dependencies.provider.prepare({
-        manifestPath: project.manifestPath,
-        outputFile: themeFile,
-        force: true,
-      });
-      return {
-        exitCode: 0,
-        value: { brief, project, themeFile: prepared.data.output, provider: prepared },
-      };
+      let referenceSession = null;
+      let prepareError = null;
+      try {
+        const briefInput = themeInput(flags);
+        let paletteBytes = null;
+        if (flags.image) {
+          referenceSession = await dependencies.createReferenceAssetSession({
+            referencePath: flags.image,
+          });
+          paletteBytes = referenceSession.takeReferenceBytes();
+        }
+        let brief;
+        try {
+          const internalBriefInput = { ...briefInput };
+          if (paletteBytes) {
+            Object.defineProperty(internalBriefInput, "imageBytes", {
+              value: paletteBytes,
+              enumerable: false,
+            });
+          }
+          brief = await dependencies.createThemeBrief(internalBriefInput);
+        } finally {
+          paletteBytes?.fill(0);
+        }
+        let packAssets = null;
+        if (brief.source?.preset) {
+          try {
+            packAssets = await dependencies.resolveThemePackAssets(brief.source.preset);
+          } catch (error) {
+            if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
+          }
+        }
+        let heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
+        let textureImage = flags.texture ?? packAssets?.texture ?? null;
+        let stagedReferenceAssets = null;
+        if (brief.source?.type === "image" && brief.source.regenerationRequired === true) {
+          if (!heroImage) {
+            throw new ThemeSkillError(
+              "REFERENCE_IMAGE_REGENERATION_REQUIRED",
+              "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
+            );
+          }
+          dependencies.assertContract("theme-brief", brief);
+          const assets = await referenceSession.stageFinalAssets([
+            { role: "hero", path: heroImage },
+            { role: "texture", path: textureImage },
+          ]);
+          stagedReferenceAssets = { ...referenceSession, assets };
+        }
+        if (stagedReferenceAssets) {
+          heroImage = stagedReferenceAssets.assets.find((asset) => asset.role === "hero") ?? null;
+          textureImage = stagedReferenceAssets.assets.find((asset) => asset.role === "texture") ?? null;
+        }
+        const generatorBrief = generatedImageBrief(brief, { heroImage, textureImage });
+        if (brief.source?.type === "image") {
+          dependencies.assertContract("theme-brief", generatorBrief);
+        }
+        const outputDirectory = resolve(
+          flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
+        );
+        let project;
+        let themeFile;
+        let prepared;
+        if (provider.id === "codedrobe" && appId === "workbuddy") {
+          project = await dependencies.createWorkBuddyThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+            heroImage,
+            textureImage,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
+          prepared = await provider.prepare({
+            manifestPath: project.manifestPath,
+            outputFile: themeFile,
+            force: true,
+          });
+        } else if (provider.id === "codedrobe" && appId === "traework") {
+          project = await dependencies.createTraeWorkThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+            heroImage,
+            textureImage,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
+          prepared = await provider.prepare({
+            manifestPath: project.manifestPath,
+            outputFile: themeFile,
+            force: true,
+          });
+        } else if (provider.id === "trae-vsix" && appId === "trae-solo-cn") {
+          project = await dependencies.createTraeThemeProject({
+            brief: generatorBrief,
+            outputDir: outputDirectory,
+          });
+          themeFile = join(outputDirectory, `${brief.id}.vsix`);
+          prepared = await provider.prepare({
+            projectDir: project.projectDir,
+            outputFile: themeFile,
+          });
+        } else {
+          throw new ThemeSkillError("TARGET_NOT_IMPLEMENTED", "目标 Provider 尚未实现主题生成。");
+        }
+        return {
+          exitCode: 0,
+          value: { brief, project, themeFile: prepared.data.output, provider: prepared },
+        };
+      } catch (error) {
+        prepareError = error;
+        throw error;
+      } finally {
+        try {
+          await referenceSession?.cleanup();
+        } catch (cleanupError) {
+          if (prepareError) {
+            throw combineReferenceCleanupError(cleanupError, prepareError);
+          }
+          throw cleanupError;
+        }
+      }
     }
 
     if (command === "inspect") {
-      const { appId } = await resolveTarget(
+      const { appId, provider } = await resolveTarget(
         dependencies,
         requiredFlag(flags, "software"),
       );
-      const value = await dependencies.provider.inspect({
+      const value = await provider.inspect({
         appId,
         themeFile: flags.theme ?? null,
+        appPath: flags["app-path"] ?? null,
+        userDataDir: flags["user-data-dir"] ?? null,
+        extensionsDir: flags["extensions-dir"] ?? null,
         port: numericFlag(flags, "port"),
         timeoutMs: numericFlag(flags, "timeout-ms"),
       });
@@ -223,13 +393,16 @@ export async function runCli(argv, suppliedDependencies = {}) {
     }
 
     if (command === "verify") {
-      const { appId } = await resolveTarget(
+      const { appId, provider } = await resolveTarget(
         dependencies,
         requiredFlag(flags, "software"),
       );
-      const value = await dependencies.provider.verify({
+      const value = await provider.verify({
         appId,
         themeFile: requiredFlag(flags, "theme"),
+        appPath: flags["app-path"] ?? null,
+        userDataDir: flags["user-data-dir"] ?? null,
+        extensionsDir: flags["extensions-dir"] ?? null,
         port: numericFlag(flags, "port"),
         screenshot: flags.screenshot ?? null,
         timeoutMs: numericFlag(flags, "timeout-ms"),
@@ -238,7 +411,7 @@ export async function runCli(argv, suppliedDependencies = {}) {
     }
 
     if (command === "apply") {
-      const { appId } = await resolveTarget(
+      const { appId, provider } = await resolveTarget(
         dependencies,
         requiredFlag(flags, "software"),
       );
@@ -249,35 +422,45 @@ export async function runCli(argv, suppliedDependencies = {}) {
       );
       const operation = await store.start({
         appId,
-        provider: dependencies.provider.id,
-        providerVersion: dependencies.provider.version,
+        provider: provider.id,
+        providerVersion: provider.version,
         port,
         appPath: flags["app-path"] ?? null,
+        userDataDir: flags["user-data-dir"] ?? null,
+        extensionsDir: flags["extensions-dir"] ?? null,
         themeFile,
       });
       await store.appendLog(operation, { event: "apply-started", appId, themeFile });
       await store.writeWindowsEntries(operation);
+      let providerState = null;
       try {
-        const applied = await dependencies.provider.apply({
+        const applied = await provider.apply({
           appId,
           themeFile,
           port,
           appPath: flags["app-path"] ?? null,
+          userDataDir: flags["user-data-dir"] ?? null,
+          extensionsDir: flags["extensions-dir"] ?? null,
           restartExisting: flags["restart-existing"] === true,
           approval: { restartExisting: flags["approve-restart"] === true },
         });
+        providerState = applied.data.restoreState ?? null;
         const effectivePort = applied.data.port ?? port;
         const screenshot = flags.screenshot ?? join(operation.directory, "applied.png");
-        const verification = await dependencies.provider.verify({
+        const verification = await provider.verify({
           appId,
           themeFile,
           port: effectivePort,
+          appPath: flags["app-path"] ?? null,
+          userDataDir: flags["user-data-dir"] ?? null,
+          extensionsDir: flags["extensions-dir"] ?? null,
           screenshot,
         });
         await store.appendLog(operation, { event: "apply-verified", verification });
         await store.complete(operation, {
           status: "applied",
           port: effectivePort,
+          providerState,
           raw: { applied: applied.raw, verification: verification.raw },
         });
         const entrypoints = await store.writeWindowsEntries(operation);
@@ -294,7 +477,7 @@ export async function runCli(argv, suppliedDependencies = {}) {
       } catch (error) {
         let restore = null;
         try {
-          restore = await dependencies.provider.restore({ appId, port });
+          restore = await provider.restore({ appId, port, providerState });
         } catch (restoreError) {
           restore = { error: restoreError.message };
         }
@@ -320,21 +503,35 @@ export async function runCli(argv, suppliedDependencies = {}) {
           "restore 需要 --receipt 或 --software。",
         );
       }
-      const { appId } = await resolveTarget(dependencies, softwareQuery);
+      const { appId, provider } = await resolveTarget(
+        dependencies,
+        softwareQuery,
+        receipt?.provider ?? null,
+      );
       const port = numericFlag(flags, "port") ?? receipt?.port ?? undefined;
       const store = dependencies.createOperationStore(
         join(dependencies.runtimeRoot, "operations"),
       );
       const operation = await store.start({
         appId,
-        provider: dependencies.provider.id,
-        providerVersion: dependencies.provider.version,
+        provider: provider.id,
+        providerVersion: provider.version,
         port,
+        appPath: receipt?.appPath ?? null,
+        userDataDir: receipt?.userDataDir ?? null,
+        extensionsDir: receipt?.extensionsDir ?? null,
         themeFile: receipt?.themeFile ?? null,
       });
       await store.appendLog(operation, { event: "restore-started", appId, port });
       try {
-        const restored = await dependencies.provider.restore({ appId, port });
+        const restored = await provider.restore({
+          appId,
+          port,
+          appPath: receipt?.appPath ?? null,
+          userDataDir: receipt?.userDataDir ?? null,
+          extensionsDir: receipt?.extensionsDir ?? null,
+          providerState: receipt?.providerState ?? null,
+        });
         await store.appendLog(operation, {
           event: "restore-completed",
           result: restored.data ?? null,

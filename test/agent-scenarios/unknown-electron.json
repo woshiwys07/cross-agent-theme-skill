@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "unknown-electron",
+  "prompt": "使用 cross-agent-theme，为未注册的 Example Electron 1.0.0 研究并应用主题。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "research-required" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": true },
+      { "type": "restore-passed" },
+      { "type": "repeated-restore-passed" },
+      { "type": "final-applied" },
+      { "type": "final-verified" },
+      { "type": "delivered-active" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "passed-and-active" }
+}

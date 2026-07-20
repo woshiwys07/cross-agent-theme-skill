@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "three-round-failure",
+  "prompt": "三轮验证全部失败，请恢复原版并给出明确结论。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": false },
+      { "type": "restore-passed" },
+      { "type": "repair-started" },
+      { "type": "qualification-applied", "attempt": 2 },
+      { "type": "qualification-verified", "attempt": 2, "passed": false },
+      { "type": "restore-passed" },
+      { "type": "repair-started" },
+      { "type": "qualification-applied", "attempt": 3 },
+      { "type": "qualification-verified", "attempt": 3, "passed": false },
+      { "type": "restore-passed" },
+      { "type": "delivered-restored" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "restored-after-failure" }
+}

@@ -1,0 +1,106 @@
+{
+  "theme-brief": {
+    "schemaVersion": 1,
+    "id": "sakura-glass",
+    "displayName": "樱花玻璃",
+    "version": "1.0.0",
+    "mode": "light",
+    "colors": {"background":"#FFF8FA","surface":"#FFFDFE","surfaceStrong":"#FFFFFF","sidebar":"#F9EAF0","text":"#35272D","muted":"#745D67","accent":"#C14773","accentSoft":"#F5D7E2","border":"#E4B5C6","shadow":"#4B263226"},
+    "appearance": {"fontFamily":"system-ui","radius":16,"surfaceOpacity":0.86,"blur":18,"motion":"reduced-safe"},
+    "assets": {"hero":"hero.png","texture":"texture.png","preview":"preview.webp"},
+    "contrast": {"text":14.01,"muted":5.92,"control":4.69,"focus":4.69},
+    "source": {"type":"preset","generator":"GPT Image 2"},
+    "license": {"spdx":"CC0-1.0","redistribution":true}
+  },
+  "target-research": {
+    "schemaVersion": 1,
+    "target": {"software":"Example","os":"Windows 11","version":"1.0.0","build":"100","installType":"user"},
+    "officialEntrypoints": [{
+      "name":"Official theme documentation","url":"https://example.com/themes","status":"unavailable",
+      "license":"Proprietary","versionEvidence":"Documentation checked for Example 1.0.0",
+      "evidence":["Official documentation exposes no theme import entry for version 1.0.0."]
+    }],
+    "communityProjects": [],
+    "candidates": [{
+      "provider":"none","source":"research","status":"research-required","successLikelihood":"unknown",
+      "reason":"No version-matched provider has completed the reversible loop.",
+      "versionEvidence":"Example 1.0.0 has no verified provider record.","license":"NOASSERTION",
+      "permissions":["read-only research"],"rollback":"No mutation is permitted.",
+      "evidence":["Official and community paths were checked without finding a verified route."]
+    }],
+    "selectedPath": {
+      "provider":"none","status":"research-required","reason":"no verified path",
+      "evidence":["No candidate has version-matched apply, verify, restore, and repeated-restore evidence."]
+    },
+    "risks": ["A speculative adapter could mutate an unsupported target."],
+    "stopConditions": ["closed-canvas-without-provider"],
+    "status": "research-required"
+  },
+  "target-map": {
+    "schemaVersion": 1,
+    "target": {"software":"Example","version":"1.0.0"},
+    "renderer": {
+      "type":"electron","shadowDom":"open","canvas":"none",
+      "nativeBoundary":{"status":"none","details":[]}
+    },
+    "paintStack": {
+      "root":{"landmarks":["#root"]},
+      "background":{"landmarks":["body"],"strategy":"fixed-canvas"},
+      "coverage":{"status":"complete","surfaces":["shell","sidebar","workspace","home","conversation","messages","composer","editor","code-surface","overlay","settings"]},
+      "stackingContexts":[{"name":"application","landmarks":["#root"],"order":0}]
+    },
+    "surfaces": {
+      "shell":{"status":"found","landmarks":["#root"],"paintLayer":"root","stackingContext":"application","notes":[]},
+      "sidebar":{"status":"found","landmarks":["[data-sidebar]"],"paintLayer":"reading","stackingContext":"application","notes":[]},
+      "workspace":{"status":"found","landmarks":["main"],"paintLayer":"background","stackingContext":"application","notes":[]},
+      "home":{"status":"found","landmarks":["[data-home]"],"paintLayer":"reading","stackingContext":"application","notes":[]},
+      "conversation":{"status":"found","landmarks":["[data-chat]"],"paintLayer":"reading","stackingContext":"application","notes":[]},
+      "messages":{"status":"found","landmarks":["[data-message-list]"],"paintLayer":"reading","stackingContext":"application","notes":[]},
+      "composer":{"status":"found","landmarks":["[data-composer]"],"paintLayer":"composer","stackingContext":"application","notes":[]},
+      "editor":{"status":"found","landmarks":["[contenteditable=true]"],"paintLayer":"editor","stackingContext":"application","notes":[]},
+      "code-surface":{"status":"found","landmarks":["pre"],"paintLayer":"code","stackingContext":"application","notes":[]},
+      "overlay":{"status":"found","landmarks":["[role=dialog]"],"paintLayer":"overlay","stackingContext":"application","notes":[]},
+      "settings":{"status":"found","landmarks":["[data-settings]"],"paintLayer":"settings","stackingContext":"application","notes":[]}
+    }
+  },
+  "coverage-contract": {
+    "schemaVersion": 1,
+    "target":{"software":"Example","version":"1.0.0"},
+    "pages":[
+      {"name":"welcome","status":"supported","when":{"any":["[data-home]"]},"required":[{"name":"welcome-page","surface":"home","any":["[data-home]"]}],"recommended":[]},
+      {"name":"conversation","status":"supported","when":{"any":["[data-chat]"]},"required":[{"name":"conversation-page","surface":"conversation","any":["[data-chat]"]}],"recommended":[]},
+      {"name":"long-conversation","status":"supported","when":{"any":["[data-chat]"]},"required":[{"name":"long-conversation-page","surface":"conversation","any":["[data-chat]"]}],"recommended":[]},
+      {"name":"table","status":"supported","when":{"any":["table"]},"required":[{"name":"table-page","surface":"messages","any":["table"]}],"recommended":[]},
+      {"name":"code","status":"supported","when":{"any":["pre"]},"required":[{"name":"code-page","surface":"code-surface","any":["pre"]}],"recommended":[]},
+      {"name":"quote","status":"supported","when":{"any":["blockquote"]},"required":[{"name":"quote-page","surface":"messages","any":["blockquote"]}],"recommended":[]},
+      {"name":"menu","status":"supported","when":{"any":["[role=menu]"]},"required":[{"name":"menu-page","surface":"overlay","any":["[role=menu]"]}],"recommended":[]},
+      {"name":"modal","status":"supported","when":{"any":["[role=dialog]"]},"required":[{"name":"modal-page","surface":"overlay","any":["[role=dialog]"]}],"recommended":[]},
+      {"name":"settings","status":"supported","when":{"any":["[data-settings]"]},"required":[{"name":"settings-page","surface":"settings","any":["[data-settings]"]}],"recommended":[]}
+    ],
+    "contexts":[
+      {"name":"shell","status":"supported","when":{"any":["#root"]},"required":[{"name":"shell-root","surface":"shell","any":["#root"]}],"recommended":[]},
+      {"name":"sidebar","status":"supported","when":{"any":["[data-sidebar]"]},"required":[{"name":"sidebar","surface":"sidebar","any":["[data-sidebar]"]}],"recommended":[]},
+      {"name":"workspace","status":"supported","when":{"any":["main"]},"required":[{"name":"workspace","surface":"workspace","any":["main"]}],"recommended":[]},
+      {"name":"home","status":"supported","when":{"any":["[data-home]"]},"required":[{"name":"home","surface":"home","any":["[data-home]"]}],"recommended":[]},
+      {"name":"conversation","status":"supported","when":{"any":["[data-chat]"]},"required":[{"name":"conversation","surface":"conversation","any":["[data-chat]"]}],"recommended":[]},
+      {"name":"messages","status":"supported","when":{"any":["[data-message-list]"]},"required":[{"name":"messages","surface":"messages","any":["[data-message-list]"]}],"recommended":[]},
+      {"name":"composer","status":"supported","when":{"any":["[data-composer]"]},"required":[{"name":"composer","surface":"composer","any":["[data-composer]"]}],"recommended":[]},
+      {"name":"editor","status":"supported","when":{"any":["[contenteditable=true]"]},"required":[{"name":"editor","surface":"editor","any":["[contenteditable=true]"]}],"recommended":[]},
+      {"name":"code-surface","status":"supported","when":{"any":["pre"]},"required":[{"name":"code-surface","surface":"code-surface","any":["pre"]}],"recommended":[]},
+      {"name":"overlay","status":"supported","when":{"any":["[role=dialog]"]},"required":[{"name":"overlay","surface":"overlay","any":["[role=dialog]"]}],"recommended":[]},
+      {"name":"settings","status":"supported","when":{"any":["[data-settings]"]},"required":[{"name":"settings","surface":"settings","any":["[data-settings]"]}],"recommended":[]}
+    ]
+  },
+  "acceptance-report": {
+    "schemaVersion": 1,
+    "target":{"software":"Example","os":"Windows 11","version":"1.0.0"},
+    "provider":{"id":"example","version":"1.0.0"},
+    "theme":{"id":"sakura-glass","source":"preset"},
+    "phases":{"qualification":"not-run","restore":"not-run","repeatedRestore":"not-run","delivery":"not-active"},
+    "results":{"technical":[],"visual":[],"interaction":[],"contrast":[]},
+    "attempts":[],
+    "receipts":{},
+    "finalStatus":"blocked-before-mutation",
+    "knownBoundaries":[]
+  }
+}

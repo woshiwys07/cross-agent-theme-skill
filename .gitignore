@@ -1,4 +1,6 @@
 node_modules/
+.worktrees/
+.superpowers/sdd/
 runtime/
 assets/generated/
 *_REPORT.md

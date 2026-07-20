@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/celadon-coast-hero.md",
+  "promptSha256": "ae4d3672048828c9401dcb2a57762cabce09b42e32ccf493da78ca6ccbe64999",
+  "assets": {
+    "hero.png": {
+      "sha256": "af5ffc5b2843459d9483f05c4745ba11b0964c140266ddc93dec1754095b3425"
+    },
+    "texture.png": {
+      "sha256": "f20f1e238d1ca2ef128e3cab29e8dfdedd01568066e121f36a1a874b07546af7"
+    },
+    "preview.webp": {
+      "sha256": "ab10b07e022af9e7b06fb4c2bdd8178d1b18bd19fcdbba9cf7318de35f9fd792"
+    }
+  }
+}

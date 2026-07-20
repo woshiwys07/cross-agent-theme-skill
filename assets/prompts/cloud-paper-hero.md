@@ -1,0 +1,1 @@
+Create a 16:9 calm abstract desktop AI workspace background inspired by layered white handmade paper, distant blue-gray cloud ridges and subtle fibers, quiet editorial atmosphere, detail concentrated at the outer edges, broad low-contrast center and lower-right safe area for reading and typing, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

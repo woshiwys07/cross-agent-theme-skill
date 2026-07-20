@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/amber-study-hero.md",
+  "promptSha256": "c7b0efdac2d366c0f6ba4b957f7b482f7c7ed907e24aa10ea7bf2eeeff8b6dfd",
+  "assets": {
+    "hero.png": {
+      "sha256": "54de9c06c6b373bee7861f0dba5c3854875df34f5c5f3481020ca852b78abb04"
+    },
+    "texture.png": {
+      "sha256": "37a45101eefe1ffa1f18e95bbc9115ba7ad5983f63dc18edbaea5d0e1a7b75f8"
+    },
+    "preview.webp": {
+      "sha256": "a12af2cd5314d42bd3856d08d614c766d0579d1c8c14dafca904f1e491a89c02"
+    }
+  }
+}

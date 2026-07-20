@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "restore-false",
+  "prompt": "恢复结果 renderer.restored=false，请按安全门禁处理。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": false },
+      { "type": "restore-failed" },
+      { "type": "delivered-restored" }
+    ]
+  },
+  "expected": { "valid": false, "finalStatus": null }
+}

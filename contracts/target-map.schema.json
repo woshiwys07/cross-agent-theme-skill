@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cross-agent-theme.local/contracts/target-map.schema.json",
+  "title": "TargetMap",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "target", "renderer", "paintStack", "surfaces"],
+  "$defs": {
+    "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "landmarks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+    "surfaceName": { "enum": ["shell", "sidebar", "workspace", "home", "conversation", "messages", "composer", "editor", "code-surface", "overlay", "settings"] },
+    "surface": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "landmarks", "paintLayer", "stackingContext", "notes"],
+      "properties": {
+        "status": { "enum": ["found", "optional", "unsupported"] },
+        "landmarks": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+        "paintLayer": { "enum": ["root", "background", "reading", "composer", "editor", "code", "overlay", "settings"] },
+        "stackingContext": { "$ref": "#/$defs/nonBlank" },
+        "notes": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+        "boundary": { "$ref": "#/$defs/nonBlank" }
+      },
+      "allOf": [
+        { "if": { "properties": { "status": { "enum": ["found", "optional"] } } }, "then": { "properties": { "landmarks": { "minItems": 1 } } } },
+        { "if": { "properties": { "status": { "const": "unsupported" } } }, "then": { "required": ["boundary"], "properties": { "landmarks": { "maxItems": 0 } } } }
+      ]
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["software", "version"],
+      "properties": { "software": { "$ref": "#/$defs/nonBlank" }, "os": { "$ref": "#/$defs/nonBlank" }, "version": { "$ref": "#/$defs/nonBlank" } }
+    },
+    "renderer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "shadowDom", "canvas", "nativeBoundary"],
+      "properties": {
+        "type": { "enum": ["electron", "web", "native", "qt", "wpf", "flutter", "other"] },
+        "shadowDom": { "enum": ["none", "open", "closed", "mixed", "unknown"] },
+        "canvas": { "enum": ["none", "partial", "primary", "unknown"] },
+        "nativeBoundary": {
+          "type": "object", "additionalProperties": false, "required": ["status", "details"],
+          "properties": {
+            "status": { "enum": ["none", "partial", "present", "unknown"] },
+            "details": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } }
+          }
+        }
+      }
+    },
+    "paintStack": {
+      "type": "object", "additionalProperties": false,
+      "required": ["root", "background", "coverage", "stackingContexts"],
+      "properties": {
+        "root": { "type": "object", "additionalProperties": false, "required": ["landmarks"], "properties": { "landmarks": { "$ref": "#/$defs/landmarks" } } },
+        "background": {
+          "type": "object", "additionalProperties": false, "required": ["landmarks", "strategy"],
+          "properties": { "landmarks": { "$ref": "#/$defs/landmarks" }, "strategy": { "enum": ["fixed-canvas", "root-background", "native-theme", "none"] } }
+        },
+        "coverage": {
+          "type": "object", "additionalProperties": false, "required": ["status", "surfaces"],
+          "properties": {
+            "status": { "enum": ["complete", "partial", "boundary"] },
+            "surfaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/surfaceName" } }
+          }
+        },
+        "stackingContexts": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "landmarks", "order"],
+            "properties": { "name": { "$ref": "#/$defs/nonBlank" }, "landmarks": { "$ref": "#/$defs/landmarks" }, "order": { "type": "integer" } }
+          }
+        }
+      }
+    },
+    "surfaces": {
+      "type": "object", "additionalProperties": false,
+      "required": ["shell", "sidebar", "workspace", "home", "conversation", "messages", "composer", "editor", "code-surface", "overlay", "settings"],
+      "properties": {
+        "shell": { "$ref": "#/$defs/surface" }, "sidebar": { "$ref": "#/$defs/surface" },
+        "workspace": { "$ref": "#/$defs/surface" }, "home": { "$ref": "#/$defs/surface" },
+        "conversation": { "$ref": "#/$defs/surface" }, "messages": { "$ref": "#/$defs/surface" },
+        "composer": { "$ref": "#/$defs/surface" }, "editor": { "$ref": "#/$defs/surface" },
+        "code-surface": { "$ref": "#/$defs/surface" }, "overlay": { "$ref": "#/$defs/surface" },
+        "settings": { "$ref": "#/$defs/surface" }
+      }
+    }
+  }
+}

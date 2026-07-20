@@ -1,0 +1,1 @@
+Create a 16:9 dark abstract desktop AI workspace background with deep indigo space, emerald aurora haze and restrained violet nebula dust, cinematic but low-density, visual energy at upper and side edges, broad low-contrast center and lower-right safe area, no stars shaped as symbols, no text, no logo, no brand, no UI screenshot, no people, no watermark.

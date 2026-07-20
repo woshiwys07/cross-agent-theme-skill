@@ -1,0 +1,1 @@
+Create a 16:9 serene abstract desktop AI workspace background inspired by celadon glaze, sea mist and gentle jade-blue shoreline curves, fine ceramic crackle only near edges, spacious low-contrast center and lower-right safe area for readable content, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

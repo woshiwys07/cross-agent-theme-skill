@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cross-agent-theme.local/contracts/coverage-contract.schema.json",
+  "title": "CoverageContract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "target", "contexts", "pages"],
+  "$defs": {
+    "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "surfaceName": { "enum": ["shell", "sidebar", "workspace", "home", "conversation", "messages", "composer", "editor", "code-surface", "overlay", "settings"] },
+    "pageName": { "enum": ["welcome", "conversation", "long-conversation", "table", "code", "quote", "menu", "modal", "settings"] },
+    "selectors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "pattern": "^(?!.*nth-child)(?!.*[\\u4e00-\\u9fff]).+$" } },
+    "requirement": {
+      "type": "object", "additionalProperties": false, "required": ["name", "surface", "any"],
+      "properties": { "name": { "$ref": "#/$defs/nonBlank" }, "surface": { "$ref": "#/$defs/surfaceName" }, "any": { "$ref": "#/$defs/selectors" } }
+    },
+    "page": {
+      "type": "object", "additionalProperties": false, "required": ["name", "status"],
+      "properties": {
+        "name": { "$ref": "#/$defs/pageName" },
+        "status": { "enum": ["supported", "unsupported"] },
+        "when": { "type": "object", "additionalProperties": false, "required": ["any"], "properties": { "any": { "$ref": "#/$defs/selectors" } } },
+        "required": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+        "recommended": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+        "boundary": { "$ref": "#/$defs/nonBlank" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "supported" } } },
+          "then": {
+            "required": ["when", "required", "recommended"],
+            "properties": { "required": { "minItems": 1 } }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "unsupported" } } },
+          "then": {
+            "required": ["boundary"],
+            "properties": { "required": { "maxItems": 0 }, "recommended": { "maxItems": 0 } }
+          }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "target": {
+      "type": "object", "additionalProperties": false, "required": ["software", "version"],
+      "properties": { "software": { "$ref": "#/$defs/nonBlank" }, "os": { "$ref": "#/$defs/nonBlank" }, "version": { "$ref": "#/$defs/nonBlank" } }
+    },
+    "pages": {
+      "type": "array", "minItems": 9, "maxItems": 9,
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "contexts": {
+      "type": "array", "minItems": 11, "maxItems": 11,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "status", "when", "required", "recommended"],
+        "properties": {
+          "name": { "$ref": "#/$defs/surfaceName" },
+          "status": { "enum": ["supported", "unsupported"] },
+          "when": { "type": "object", "additionalProperties": false, "required": ["any"], "properties": { "any": { "$ref": "#/$defs/selectors" } } },
+          "required": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+          "recommended": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+          "boundary": { "$ref": "#/$defs/nonBlank" }
+        },
+        "allOf": [
+          { "if": { "properties": { "status": { "const": "supported" } } }, "then": { "properties": { "required": { "minItems": 1 } } } },
+          { "if": { "properties": { "status": { "const": "unsupported" } } }, "then": { "required": ["boundary"], "properties": { "required": { "maxItems": 0 } } } }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+Create a 16:9 dark contemplative abstract desktop AI workspace background inspired by moonlit ink wash, charcoal blue gradients, mist and restrained silver-blue brush diffusion, edge-weighted composition with a calm low-contrast center and lower-right safe area, no calligraphy, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

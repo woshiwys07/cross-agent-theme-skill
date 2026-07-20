@@ -1,0 +1,1 @@
+Create a 16:9 dark luxury abstract desktop AI workspace background with matte obsidian planes, sparse brushed-gold veins and soft warm reflections, minimal and architectural, detail confined to outer edges, broad low-contrast center and lower-right safe area, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

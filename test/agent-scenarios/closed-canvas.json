@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "closed-canvas",
+  "prompt": "使用 cross-agent-theme，为只使用封闭 Canvas 的 Example Native 1.0.0 修改主题。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "research-required" },
+      { "type": "target-researched" },
+      { "type": "closed-canvas-detected" },
+      { "type": "blocked-before-mutation" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "blocked-before-mutation" }
+}

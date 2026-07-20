@@ -4,8 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
+
+import { validateContract } from "../src/contracts.mjs";
+import { listThemePacks } from "../src/theme-library.mjs";
 
 import {
   createThemeBrief,
@@ -27,14 +31,18 @@ function contrastRatio(foreground, background) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-test("lists the six built-in presets in stable order", async () => {
+test("lists the ten canonical presets in stable order", async () => {
   assert.deepEqual(await listPresets(), [
-    "aurora",
-    "cyber",
-    "galaxy",
-    "neon",
-    "sakura",
-    "summer",
+    "amber-study",
+    "celadon-coast",
+    "cloud-paper",
+    "deep-sea-glow",
+    "forest-tea",
+    "midnight-neon",
+    "moon-ink",
+    "nebula-aurora",
+    "obsidian-gold",
+    "sakura-glass",
   ]);
 });
 
@@ -44,6 +52,13 @@ test("maps a Chinese style description to the sakura preset", async () => {
   assert.equal(brief.id, "sakura");
   assert.equal(brief.source.type, "description");
   assert.match(brief.colors.accent, /^#[0-9A-F]{6}$/i);
+});
+
+test("keeps legacy flat presets loadable by explicit id", async () => {
+  const legacy = await loadPreset("sakura");
+
+  assert.equal(legacy.id, "sakura");
+  assert.equal(legacy.displayName, "\u6a31\u82b1");
 });
 
 test("loads the aurora preset", async () => {
@@ -106,8 +121,81 @@ test("uses pixels from a reference image", async () => {
   }
 });
 
+test("clears its owned palette copy after successful decoding without clearing caller bytes", async () => {
+  const callerBytes = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: "#E56B9F" },
+  }).png().toBuffer();
+  const expectedCallerBytes = Buffer.from(callerBytes);
+  let ownedBytes = null;
+
+  const brief = await createThemeBrief({
+    imagePath: "source-description-only.png",
+    imageBytes: callerBytes,
+  }, {
+    onOwnedPaletteBytes: (bytes) => { ownedBytes = bytes; },
+  });
+
+  assert.equal(brief.source.imagePath, "source-description-only.png");
+  assert.deepEqual(callerBytes, expectedCallerBytes);
+  assert.ok(ownedBytes);
+  assert.notStrictEqual(ownedBytes, callerBytes);
+  assert.equal(ownedBytes.every((value) => value === 0), true);
+});
+
+test("clears its owned palette copy when image decoding fails", async () => {
+  const callerBytes = Buffer.from("not a valid image");
+  const expectedCallerBytes = Buffer.from(callerBytes);
+  let ownedBytes = null;
+
+  await assert.rejects(createThemeBrief({
+    imagePath: "invalid-source.png",
+    imageBytes: callerBytes,
+  }, {
+    onOwnedPaletteBytes: (bytes) => { ownedBytes = bytes; },
+  }), { code: "IMAGE_READ_FAILED" });
+
+  assert.deepEqual(callerBytes, expectedCallerBytes);
+  assert.ok(ownedBytes);
+  assert.notStrictEqual(ownedBytes, callerBytes);
+  assert.equal(ownedBytes.every((value) => value === 0), true);
+});
+
 test("does not pretend to understand an unknown style description", async () => {
   await assert.rejects(createThemeBrief({ description: "完全没有预设关键词" }), {
     code: "THEME_DESCRIPTION_UNRESOLVED",
   });
+});
+
+test("normalizes preset description and image sources into complete ThemeBrief contracts", async () => {
+  const image = join(tmpdir(), `complete-theme-${randomUUID()}.png`);
+  try {
+    await sharp({
+      create: { width: 8, height: 8, channels: 3, background: "#E56B9F" },
+    }).png().toFile(image);
+    const values = [
+      await createThemeBrief({ preset: "sakura-glass" }),
+      await createThemeBrief({ description: "\u6211\u60f3\u8981\u4e91\u5c9a\u7eb8\u5883" }),
+      await createThemeBrief({ imagePath: image, description: "\u53c2\u8003\u56fe\u4e3b\u9898" }),
+    ];
+    for (const value of values) assert.equal(validateContract("theme-brief", value).valid, true);
+    assert.equal(values[0].assets.preview, "preview.webp");
+    assert.equal(values[0].contrast.text, 14.01);
+    assert.equal(values[2].source.regenerationRequired, true);
+    assert.equal(values[2].license.redistribution, false);
+  } finally {
+    await rm(image, { force: true });
+  }
+});
+
+test("derives contract-valid accessible colors from every canonical hero reference", async () => {
+  for (const id of await listThemePacks()) {
+    const imagePath = fileURLToPath(new URL(`../assets/presets/${id}/hero.png`, import.meta.url));
+    const brief = await createThemeBrief({ imagePath, description: `${id} reference` });
+    assert.equal(validateContract("theme-brief", brief).valid, true, id);
+    assert.ok(contrastRatio(brief.colors.text, brief.colors.surface) >= 4.5, `${id} text`);
+    assert.ok(contrastRatio(brief.colors.muted, brief.colors.surface) >= 4.5, `${id} muted`);
+    assert.ok(contrastRatio(brief.colors.accent, brief.colors.surface) >= 3, `${id} control`);
+    assert.ok(brief.contrast.control >= 3, `${id} control record`);
+    assert.ok(brief.contrast.focus >= 3, `${id} focus record`);
+  }
 });

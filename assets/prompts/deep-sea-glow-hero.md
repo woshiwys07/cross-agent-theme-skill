@@ -1,0 +1,1 @@
+Create a 16:9 dark tranquil abstract desktop AI workspace background with deep teal water, subtle bioluminescent cyan currents and diffuse underwater light, no creatures, calm sparse center, detail concentrated at left and upper edges, broad low-contrast center and lower-right safe area, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

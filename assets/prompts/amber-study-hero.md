@@ -1,0 +1,1 @@
+Create a 16:9 warm abstract desktop AI workspace background with amber lamplight, walnut-brown geometry and soft parchment translucency, elegant study-room mood without depicting furniture, restrained edge detail, broad low-contrast center and lower-right safe area for messages and a composer, no text, no logo, no brand, no UI screenshot, no people, no faces, no watermark.

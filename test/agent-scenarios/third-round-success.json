@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "third-round-success",
+  "prompt": "前两轮视觉验证失败，第三轮修复成功，请完成闭环。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": false },
+      { "type": "restore-passed" },
+      { "type": "repair-started" },
+      { "type": "qualification-applied", "attempt": 2 },
+      { "type": "qualification-verified", "attempt": 2, "passed": false },
+      { "type": "restore-passed" },
+      { "type": "repair-started" },
+      { "type": "qualification-applied", "attempt": 3 },
+      { "type": "qualification-verified", "attempt": 3, "passed": true },
+      { "type": "restore-passed" },
+      { "type": "repeated-restore-passed" },
+      { "type": "final-applied" },
+      { "type": "final-verified" },
+      { "type": "delivered-active" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "passed-and-active" }
+}

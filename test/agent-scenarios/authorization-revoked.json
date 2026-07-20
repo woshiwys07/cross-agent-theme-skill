@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "authorization-revoked",
+  "prompt": "我撤销 experimental 修改授权，请停止并保持原版。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-revoked" },
+      { "type": "blocked-before-mutation" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "blocked-before-mutation" }
+}
