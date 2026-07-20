@@ -131,6 +131,34 @@ test("keeps Agent metadata platform-neutral", async () => {
   assert.match(metadata, /目标软件/);
 });
 
+test("keeps TRAE and WorkBuddy host entries thin", async () => {
+  const request = "使用 cross-agent-theme，把目标软件换成主题库里的樱花玻璃；按 SKILL.md 自主研究、申请必要授权、完整验收和恢复测试，成功后保持主题启用。";
+  const capabilities = ["文件读写", "命令执行", "网络研究", "截图/窗口交互", "审批能力"];
+
+  const readme = await read("agents/README.md");
+  assert.match(readme, /宿主格式和发现目录由宿主决定/);
+  assert.match(readme, /不提供一键安装器/);
+  assert.match(readme, /定位 `SKILL\.md`/);
+  assert.match(readme, /(?:原样传递.*用户请求|用户请求原样传递)/);
+
+  for (const file of ["agents/examples/trae.md", "agents/examples/workbuddy.md"]) {
+    const value = await read(file);
+    assert.match(value, /cross-agent-theme/);
+    assert.match(value, /SKILL\.md/);
+    assert.match(value, /最低能力/);
+    assert.ok(value.includes(request), `${file} must preserve the copy-ready request verbatim`);
+    for (const capability of capabilities) assert.match(value, new RegExp(capability));
+    assert.match(value, /blocked-before-mutation/);
+    assert.ok(value.split(/\r?\n/).length <= 40, file);
+    assert.doesNotMatch(value, /nth-child|app\.asar|providerBindings/);
+    assert.doesNotMatch(value, /已在.*(?:TRAE|WorkBuddy).*验证|官方.*(?:安装|集成)/i);
+  }
+
+  const metadata = await read("agents/openai.yaml");
+  assert.match(metadata, /SKILL\.md/);
+  assert.doesNotMatch(metadata, /一键安装|官方.*(?:TRAE|WorkBuddy)/i);
+});
+
 test("ships the license and notice required by the adapted CodeDrobe files", async () => {
   const license = await read("third_party/codedrobe/LICENSE");
   const notice = await read("third_party/codedrobe/NOTICE");
