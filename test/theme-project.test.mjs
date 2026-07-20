@@ -257,7 +257,7 @@ test("restores an existing final when temporary promotion fails", async () => {
     }, {
       createId: () => "rollback-test",
       renameFile: async (from, to) => {
-        if (from.endsWith(".tmp") && to === finalPath) {
+        if (from.endsWith(".tmp") && !from.endsWith(".restore.tmp") && to === finalPath) {
           throw Object.assign(new Error("synthetic promotion failure"), { code: "EACCES" });
         }
         return rename(from, to);
@@ -298,10 +298,10 @@ test("retries a transient backup restore failure and leaves no backup residue", 
     }, {
       createId: () => "rollback-retry-test",
       renameFile: async (from, to) => {
-        if (from.endsWith(".tmp") && to === finalPath) {
+        if (from.endsWith(".tmp") && !from.endsWith(".restore.tmp") && to === finalPath) {
           throw Object.assign(new Error("synthetic promotion failure"), { code: "EACCES" });
         }
-        if (from.endsWith(".backup") && to === finalPath) {
+        if ((from.endsWith(".backup") || from.endsWith(".restore.tmp")) && to === finalPath) {
           restoreAttempts += 1;
           if (restoreAttempts === 1) {
             throw Object.assign(new Error("transient restore failure"), { code: "EBUSY" });
@@ -314,6 +314,70 @@ test("retries a transient backup restore failure and leaves no backup residue", 
     assert.equal(restoreAttempts, 2);
     assert.deepEqual(await readFile(finalPath), oldBytes);
     assert.deepEqual(await temporaryFiles(projectDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("preserves a readable old backup when promotion and every restore attempt fail", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-project-rollback-persistent-"));
+  const source = join(root, "hero.png");
+  const projectDir = join(root, "project");
+  const assetDirectory = join(projectDir, "assets");
+  const finalPath = join(assetDirectory, "hero.png");
+  const oldBytes = Buffer.from("previous verified hero kept in backup");
+  const newBytes = Buffer.from("new hero that cannot be promoted");
+  const conflictBytes = Buffer.from("unverified conflicting final");
+  const oldHash = createHash("sha256").update(oldBytes).digest("hex");
+  let restoreAttempts = 0;
+  let reportedBackupPath = null;
+  try {
+    await writeFile(source, newBytes);
+    await mkdir(assetDirectory, { recursive: true });
+    await writeFile(finalPath, oldBytes);
+
+    await assert.rejects(themeProject.commitStagedThemeAsset({
+      projectDir,
+      imageId: "hero",
+      snapshot: {
+        role: "hero",
+        path: source,
+        name: "hero.png",
+        mediaType: "image/png",
+        size: newBytes.length,
+        sha256: createHash("sha256").update(newBytes).digest("hex"),
+      },
+    }, {
+      createId: () => "rollback-persistent-test",
+      renameFile: async (from, to) => {
+        if (from.endsWith(".tmp") && !from.endsWith(".restore.tmp") && to === finalPath) {
+          throw Object.assign(new Error("synthetic promotion failure"), { code: "EACCES" });
+        }
+        if ((from.endsWith(".backup") || from.endsWith(".restore.tmp")) && to === finalPath) {
+          restoreAttempts += 1;
+          throw Object.assign(new Error("persistent restore failure"), { code: "EBUSY" });
+        }
+        return rename(from, to);
+      },
+      removeFile: async (path, options) => {
+        await rm(path, options);
+        if (path === finalPath) await writeFile(finalPath, conflictBytes);
+      },
+    }), (error) => {
+      assert.equal(error.code, "THEME_ASSET_SNAPSHOT_MISMATCH");
+      reportedBackupPath = error.details.backupPath;
+      return true;
+    });
+
+    assert.equal(restoreAttempts, 3);
+    assert.ok(reportedBackupPath);
+    const preserved = await readFile(reportedBackupPath);
+    assert.equal(createHash("sha256").update(preserved).digest("hex"), oldHash);
+    assert.deepEqual(preserved, oldBytes);
+    assert.deepEqual(await readFile(finalPath), conflictBytes);
+    assert.deepEqual(await temporaryFiles(projectDir), [
+      join("assets", ".hero-rollback-persistent-test.backup"),
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

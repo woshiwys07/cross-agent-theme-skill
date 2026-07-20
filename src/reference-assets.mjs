@@ -128,7 +128,12 @@ async function openInput(filename, role) {
 
 async function readStableHandle(
   asset,
-  { destination = null, afterReadChunk = null, maxBytes = MAX_THEME_ASSET_BYTES } = {},
+  {
+    destination = null,
+    afterReadChunk = null,
+    captureBytes = false,
+    maxBytes = MAX_THEME_ASSET_BYTES,
+  } = {},
 ) {
   const before = await asset.handle.stat({ bigint: true });
   const options = {
@@ -143,6 +148,7 @@ async function readStableHandle(
     ...options,
     destination,
     afterReadChunk,
+    captureBytes,
   });
   const verification = await readBoundedHandle(asset.handle, options);
   if (baseline.sha256 !== snapshot.sha256 || verification.sha256 !== snapshot.sha256) {
@@ -152,6 +158,7 @@ async function readStableHandle(
     size: snapshot.size,
     sha256: snapshot.sha256,
     identity: snapshot.identity,
+    ...(snapshot.bytes ? { bytes: snapshot.bytes } : {}),
   };
 }
 
@@ -209,6 +216,7 @@ async function snapshotHandle(asset, directory, dependencies, outputRole = asset
     streamed = await readStableHandle(asset, {
       destination: output,
       afterReadChunk: dependencies.afterReadChunk,
+      captureBytes: outputRole === "reference",
       maxBytes: dependencies.maxAssetBytes,
     });
     await output.sync();
@@ -232,6 +240,7 @@ async function snapshotHandle(asset, directory, dependencies, outputRole = asset
     size: actual.size,
     sha256: actual.sha256,
     identity: streamed.identity,
+    ...(streamed.bytes ? { bytes: streamed.bytes } : {}),
   };
 }
 
@@ -247,8 +256,45 @@ function selectedFinalAssets(finalAssets) {
 }
 
 function publicMetadata(snapshot) {
-  const { identity, ...metadata } = snapshot;
+  const { identity, bytes, ...metadata } = snapshot;
   return metadata;
+}
+
+async function assertReferenceSnapshotIntact(snapshot, dependencies) {
+  let actual;
+  try {
+    actual = await inspectStagedFile(
+      snapshot.path,
+      "reference",
+      snapshot.size,
+      dependencies,
+    );
+  } catch (error) {
+    if (error?.code === "REFERENCE_ASSET_STAGING_MISMATCH") throw error;
+    throw new ThemeSkillError(
+      "REFERENCE_ASSET_STAGING_MISMATCH",
+      "reference staging snapshot 在最终资产提交前已被删除或替换。",
+      {
+        role: "reference",
+        path: snapshot.path,
+        cause: error?.code ?? error?.message,
+      },
+    );
+  }
+  if (actual.sha256 !== snapshot.sha256) {
+    throw new ThemeSkillError(
+      "REFERENCE_ASSET_STAGING_MISMATCH",
+      "reference staging snapshot 在最终资产提交前已被替换。",
+      {
+        role: "reference",
+        path: snapshot.path,
+        expectedSize: snapshot.size,
+        actualSize: actual.size,
+        expectedSha256: snapshot.sha256,
+        actualSha256: actual.sha256,
+      },
+    );
+  }
 }
 
 function dependenciesWithDefaults(supplied) {
@@ -275,12 +321,13 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
     if (!directoryDetails.isDirectory() || directoryDetails.isSymbolicLink()) {
       throw assetError("staging 根必须是新建的普通目录。", { path: directory });
     }
-    const referenceSnapshot = await snapshotHandle(
+    const capturedReference = await snapshotHandle(
       referenceInput,
       directory,
       dependencies,
       "reference",
     );
+    const { bytes: verifiedReferenceBytes, ...referenceSnapshot } = capturedReference;
     const referenceOriginal = {
       path: referenceInput.path,
       canonical: referenceInput.canonical,
@@ -290,10 +337,23 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
     directory = null;
     let cleaned = false;
     let inflight = null;
+    let referenceBytes = verifiedReferenceBytes;
 
     return {
       directory: stagingDirectory,
       reference: publicMetadata(referenceSnapshot),
+      takeReferenceBytes() {
+        if (!referenceBytes) {
+          throw new ThemeSkillError(
+            "REFERENCE_ASSET_BYTES_UNAVAILABLE",
+            "reference snapshot bytes 只能读取一次。",
+            { path: referenceSnapshot.path },
+          );
+        }
+        const bytes = referenceBytes;
+        referenceBytes = null;
+        return bytes;
+      },
       async stageFinalAssets(finalAssets) {
         const opened = [];
         try {
@@ -326,6 +386,7 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
             }
             assets.push(publicMetadata(staged));
           }
+          await assertReferenceSnapshotIntact(referenceSnapshot, dependencies);
           return assets;
         } finally {
           await Promise.all(opened.map((asset) => asset.handle.close().catch(() => {})));
@@ -339,6 +400,8 @@ export async function createReferenceAssetSession({ referencePath }, supplied = 
             dependencies.removeDirectory,
           ).then(() => {
             cleaned = true;
+            referenceBytes?.fill(0);
+            referenceBytes = null;
           }).finally(() => {
             inflight = null;
           });

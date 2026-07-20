@@ -29,7 +29,7 @@
 
 ## 参考图工作流
 
-`--image` 只表示本地参考源。当前版本要求宿主通过 Image2 等安全图像生成能力，依据参考图重新生成可公开使用的最终 hero，再通过 `--hero-image` 显式传入；原始参考图不得直接进入 Provider 包、generator 或发布目录。CLI 先建立唯一 reference session，palette 与复用比较绑定同一个 snapshot SHA-256；全部资产限制为正 size、最大 64 MiB，每遍精确读取声明 size 并执行边界探针和稳定 fstat。generator 只接收 generated snapshot metadata 和无参考路径的 ThemeBrief。受信任 output root 内提交前先备份旧 final，失败恢复；session cleanup 最多自动尝试 3 次并在持续失败时报告根路径。保证范围止于 prepare 调用期间，不承诺返回路径抵抗之后的外部任意改写。
+`--image` 只表示本地参考源。当前版本要求宿主通过 Image2 等安全图像生成能力，依据参考图重新生成可公开使用的最终 hero，再通过 `--hero-image` 显式传入；原始参考图不得直接进入 Provider 包、generator 或发布目录。CLI 先建立唯一 reference session，palette 只读取与 snapshot size/SHA-256 对应的一次性 verified bytes，原 `imagePath` 仅作 source 描述；复用比较仍绑定同一 snapshot SHA-256。全部资产限制为正 size、最大 64 MiB，每遍精确读取声明 size 并执行边界探针和稳定 fstat。bytes 不得进入 ThemeBrief 或 generator。受信任 output root 内提交前保存旧 final size/hash 并备份；只有确认恢复后的 final hash 等于旧资产才删除 backup，连续恢复失败时保留并报告 backup。session cleanup 最多自动尝试 3 次并在持续失败时报告根路径。保证范围止于 prepare 调用期间，不承诺返回路径抵抗之后的外部任意改写。
 
 当前版本完全不支持原图直用。未来若要增加该能力，必须设计独立授权流程，并同时记录权利证明、隐私风险与再分发范围，不能复用“参考图再生成”的默认授权。
 

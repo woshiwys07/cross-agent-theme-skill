@@ -258,18 +258,25 @@ export async function runCli(argv, suppliedDependencies = {}) {
       let prepareError = null;
       try {
         const briefInput = themeInput(flags);
+        let paletteBytes = null;
         if (flags.image) {
           referenceSession = await dependencies.createReferenceAssetSession({
             referencePath: flags.image,
           });
-          briefInput.imagePath = referenceSession.reference.path;
+          paletteBytes = referenceSession.takeReferenceBytes();
         }
-        let brief = await dependencies.createThemeBrief(briefInput);
-        if (referenceSession && brief.source?.type === "image") {
-          brief = {
-            ...brief,
-            source: { ...brief.source, imagePath: flags.image },
-          };
+        const internalBriefInput = { ...briefInput };
+        if (paletteBytes) {
+          Object.defineProperty(internalBriefInput, "imageBytes", {
+            value: paletteBytes,
+            enumerable: false,
+          });
+        }
+        let brief;
+        try {
+          brief = await dependencies.createThemeBrief(internalBriefInput);
+        } finally {
+          paletteBytes?.fill(0);
         }
         let packAssets = null;
         if (brief.source?.preset) {

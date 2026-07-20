@@ -98,6 +98,22 @@ async function readExpectedFile(filename, expected, maxAssetBytes) {
   }
 }
 
+async function readCurrentFile(filename, role, maxAssetBytes) {
+  await assertOrdinaryPath(filename);
+  const handle = await open(filename, "r");
+  try {
+    const actual = await readBoundedHandle(handle, {
+      path: filename,
+      role,
+      maxBytes: maxAssetBytes,
+      changedCode: "THEME_ASSET_SNAPSHOT_MISMATCH",
+    });
+    return { role, size: actual.size, sha256: actual.sha256 };
+  } finally {
+    await handle.close();
+  }
+}
+
 async function restoreBackup(renameFile, backupPath, finalPath) {
   let lastError = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -134,8 +150,11 @@ export async function commitStagedThemeAsset(
   }
   const temporaryPath = join(assetDirectory, `.${imageId}-${operationId}.tmp`);
   const backupPath = join(assetDirectory, `.${imageId}-${operationId}.backup`);
+  const restorePath = join(assetDirectory, `.${imageId}-${operationId}.restore.tmp`);
   let temporaryExists = false;
   let backupExists = false;
+  let restoreExists = false;
+  let backupExpected = null;
   let source = null;
   let destination = null;
   try {
@@ -162,8 +181,10 @@ export async function commitStagedThemeAsset(
 
     await readExpectedFile(temporaryPath, expected, maxAssetBytes);
     if (await ordinaryFileExists(finalPath)) {
+      backupExpected = await readCurrentFile(finalPath, imageId, maxAssetBytes);
       await renameFile(finalPath, backupPath);
       backupExists = true;
+      await readExpectedFile(backupPath, backupExpected, maxAssetBytes);
     }
 
     try {
@@ -177,16 +198,44 @@ export async function commitStagedThemeAsset(
     } catch (error) {
       await removeFile(finalPath, { force: true }).catch(() => {});
       if (backupExists) {
+        let backupSource = null;
+        let restoreDestination = null;
         try {
-          await restoreBackup(renameFile, backupPath, finalPath);
+          backupSource = await open(backupPath, "r");
+          restoreDestination = await open(restorePath, "wx", 0o600);
+          restoreExists = true;
+          const restored = await readBoundedHandle(backupSource, {
+            path: backupPath,
+            role: imageId,
+            expectedSize: backupExpected.size,
+            destination: restoreDestination,
+            maxBytes: maxAssetBytes,
+            changedCode: "THEME_ASSET_SNAPSHOT_MISMATCH",
+          });
+          assertExpected(restored, backupExpected, backupPath);
+          await restoreDestination.sync();
+          await backupSource.close();
+          backupSource = null;
+          await restoreDestination.close();
+          restoreDestination = null;
+          await readExpectedFile(restorePath, backupExpected, maxAssetBytes);
+          await restoreBackup(renameFile, restorePath, finalPath);
+          restoreExists = false;
+          await readExpectedFile(finalPath, backupExpected, maxAssetBytes);
+          await removeFile(backupPath, { force: true });
           backupExists = false;
         } catch (restoreError) {
           throw mismatch("新主题资产提交失败，且旧 final 恢复失败。", {
             path: finalPath,
             backupPath,
+            backupExpectedSize: backupExpected.size,
+            backupExpectedSha256: backupExpected.sha256,
             cause: error?.code ?? error?.message,
             restoreCause: restoreError?.code ?? restoreError?.message,
           });
+        } finally {
+          await backupSource?.close().catch(() => {});
+          await restoreDestination?.close().catch(() => {});
         }
       }
       throw error;
@@ -202,8 +251,16 @@ export async function commitStagedThemeAsset(
     await source?.close().catch(() => {});
     await destination?.close().catch(() => {});
     if (temporaryExists) await removeFile(temporaryPath, { force: true }).catch(() => {});
-    if (backupExists && await ordinaryFileExists(finalPath).catch(() => false)) {
-      await removeFile(backupPath, { force: true }).catch(() => {});
+    if (restoreExists) await removeFile(restorePath, { force: true }).catch(() => {});
+    if (backupExists && backupExpected) {
+      const finalIsOldAsset = await readExpectedFile(
+        finalPath,
+        backupExpected,
+        maxAssetBytes,
+      ).then(() => true, () => false);
+      if (finalIsOldAsset) {
+        await removeFile(backupPath, { force: true }).catch(() => {});
+      }
     }
   }
 }

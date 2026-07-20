@@ -72,6 +72,7 @@ export async function readBoundedHandle(handle, {
   expectedStat = null,
   destination = null,
   afterReadChunk = null,
+  captureBytes = false,
   maxBytes = MAX_THEME_ASSET_BYTES,
   changedCode = "REFERENCE_ASSET_CHANGED_DURING_READ",
 } = {}) {
@@ -95,6 +96,7 @@ export async function readBoundedHandle(handle, {
 
   const hash = createHash("sha256");
   const buffer = Buffer.allocUnsafe(64 * 1024);
+  const captured = captureBytes ? Buffer.allocUnsafe(declaredSize) : null;
   let position = 0;
   while (position < declaredSize) {
     const requested = Math.min(buffer.length, declaredSize - position);
@@ -111,6 +113,7 @@ export async function readBoundedHandle(handle, {
     }
     const chunk = buffer.subarray(0, bytesRead);
     hash.update(chunk);
+    if (captured) chunk.copy(captured, position);
     if (destination) await writeAll(destination, chunk, position);
     position += bytesRead;
     await afterReadChunk?.({ role, path, bytesRead: position, expectedSize: declaredSize });
@@ -138,5 +141,6 @@ export async function readBoundedHandle(handle, {
     sha256: hash.digest("hex"),
     stat: after,
     identity: fileIdentity(after),
+    ...(captured ? { bytes: captured } : {}),
   };
 }

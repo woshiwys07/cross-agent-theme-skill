@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { MAX_THEME_ASSET_BYTES } from "./bounded-file.mjs";
 import { ThemeSkillError } from "./errors.mjs";
 import { listThemePacks, loadThemePack } from "./theme-library.mjs";
 
@@ -194,10 +195,10 @@ export async function loadPreset(id) {
   }
 }
 
-export async function extractPalette(imagePath) {
+async function extractPaletteInput(input, imagePath) {
   let image;
   try {
-    image = await sharp(imagePath)
+    image = await sharp(input)
       .resize(48, 48, { fit: "inside", withoutEnlargement: true })
       .removeAlpha()
       .raw()
@@ -245,6 +246,10 @@ async function presetFromDescription(description) {
   return null;
 }
 
+export async function extractPalette(imagePath) {
+  return extractPaletteInput(imagePath, imagePath);
+}
+
 function imageColors(palette) {
   const dominant = palette[0];
   const accent = [...palette]
@@ -272,9 +277,21 @@ function imageColors(palette) {
   };
 }
 
-export async function createThemeBrief({ preset, description, imagePath } = {}) {
+export async function createThemeBrief({ preset, description, imagePath, imageBytes } = {}) {
   if (imagePath) {
-    const palette = await extractPalette(imagePath);
+    let paletteInput = imagePath;
+    if (imageBytes !== undefined) {
+      if (!(imageBytes instanceof Uint8Array) || imageBytes.byteLength <= 0 ||
+        imageBytes.byteLength > MAX_THEME_ASSET_BYTES) {
+        throw new ThemeSkillError(
+          "IMAGE_READ_FAILED",
+          "内部 reference snapshot bytes 无效。",
+          { imagePath, size: imageBytes?.byteLength ?? null },
+        );
+      }
+      paletteInput = Buffer.from(imageBytes);
+    }
+    const palette = await extractPaletteInput(paletteInput, imagePath);
     const derived = makeImageColorsAccessible(imageColors(palette));
     return assertBriefContrast(completeBrief({
       id: `image-${palette[0].slice(1).toLocaleLowerCase()}`,

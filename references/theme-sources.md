@@ -29,9 +29,9 @@
 
 ## 参考图再生成
 
-`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。CLI 先建立一次 reference session，并从该 session 的稳定 snapshot 取色；hero/texture 随后使用捕获的 realpath、dev/ino 与同一 snapshot 的 SHA-256 判断复用，不重新打开原 reference。每个资产必须大于 0 且不超过 64 MiB，每遍精确读取声明 size、探测边界 1 字节并核对 fstat。最终资产若是原 reference 的同路径、symlink、hardlink，或与 session snapshot 逐字节相同副本，均以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝。
+`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。CLI 先建立一次 reference session，在稳定 snapshot 读取期同步保留与 metadata 精确对应的一次性 verified bytes，并只从 bytes 取色；原 `imagePath` 只作 source 描述。hero/texture 随后使用捕获的 realpath、dev/ino 与同一 snapshot 的 SHA-256 判断复用，不重新打开原 reference。每个资产必须大于 0 且不超过 64 MiB，每遍精确读取声明 size、探测边界 1 字节并核对 fstat。最终资产若是原 reference 的同路径、symlink、hardlink，或与 session snapshot 逐字节相同副本，均以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝。
 
-generator 只接收带固定名称、媒体类型、size 和 SHA-256 的 staged hero/texture metadata，以及合同有效的 `source.type="generated-image"` ThemeBrief；该对象保留 palette 和生成器声明，但不含 reference snapshot 路径。WorkBuddy/TraeWork 只允许写入调用方确认受信任的 output root：旧 final 先同目录备份，已验证临时文件 promotion 或 final 复核失败时恢复备份。CLI 在 generator/prepare 结束后以 `finally` 清理同一个 session，删除瞬时失败自动重试、连续 3 次失败明确报告根路径。保证范围止于 prepare 调用期间，不承诺返回路径在外部任意写者下永久不可变。
+generator 只接收带固定名称、媒体类型、size 和 SHA-256 的 staged hero/texture metadata，以及合同有效的 `source.type="generated-image"` ThemeBrief；该对象保留 palette 和生成器声明，但不含 reference snapshot 路径或 verified bytes。WorkBuddy/TraeWork 只允许写入调用方确认受信任的 output root：旧 final 先保存 expected size/hash 并同目录备份，恢复后只有 final 实际 hash 等于旧资产才删除 backup；连续恢复失败时保留旧 backup 并报告其真实路径。CLI 在 generator/prepare 结束后以 `finally` 清理同一个 session，删除瞬时失败自动重试、连续 3 次失败明确报告根路径。保证范围止于 prepare 调用期间，不承诺返回路径在外部任意写者下永久不可变。
 
 ## 原图直用门禁
 

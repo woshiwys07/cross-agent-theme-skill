@@ -99,6 +99,13 @@ test("one reference session keeps the original snapshot hash for every reuse com
     session = await referenceAssets.createReferenceAssetSession({ referencePath: reference });
     assert.notEqual(session.reference.path, reference);
     assert.equal(session.reference.sha256, sha256(originalBytes));
+    assert.equal(Object.hasOwn(session.reference, "bytes"), false);
+    const paletteBytes = session.takeReferenceBytes();
+    assert.deepEqual(paletteBytes, originalBytes);
+    assert.equal(sha256(paletteBytes), session.reference.sha256);
+    assert.throws(() => session.takeReferenceBytes(), {
+      code: "REFERENCE_ASSET_BYTES_UNAVAILABLE",
+    });
     assert.deepEqual(await readFile(session.reference.path), originalBytes);
 
     await writeFile(reference, "replacement reference bytes");

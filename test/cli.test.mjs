@@ -447,6 +447,7 @@ test("blocks a reference image until a separately generated final hero is suppli
   let cleanupCalls = 0;
   dependencies.createReferenceAssetSession = async () => ({
     reference: { path: "D:\\staging\\reference.png" },
+    takeReferenceBytes: () => Buffer.from("private reference bytes"),
     stageFinalAssets: async () => {
       throw new Error("missing hero must block before generated-asset staging");
     },
@@ -475,7 +476,7 @@ test("blocks a reference image until a separately generated final hero is suppli
   assert.equal(result.exitCode, 2);
   assert.equal(result.value.error.code, "REFERENCE_IMAGE_REGENERATION_REQUIRED");
   assert.deepEqual(inputs, [{
-    imagePath: "D:\\staging\\reference.png", description: "soft pink blossoms",
+    imagePath: "D:\\private\\reference.png", description: "soft pink blossoms",
   }]);
   assert.equal(projectCalls, 0);
   assert.equal(cleanupCalls, 1);
@@ -493,6 +494,7 @@ test("passes only an explicit generated hero for a reference-image theme", async
       size: 41,
       sha256: "b".repeat(64),
     },
+    takeReferenceBytes: () => Buffer.alloc(41, 0x62),
     stageFinalAssets: async () => [{
         role: "hero",
         path: "D:\\staging\\reference-assets\\hero.png",
@@ -532,7 +534,7 @@ test("passes only an explicit generated hero for a reference-image theme", async
   );
 
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(briefInput, { imagePath: "D:\\staging\\reference-assets\\reference.png" });
+  assert.deepEqual(briefInput, { imagePath: "D:\\private\\reference.png" });
   assert.equal(result.value.brief.source.imagePath, "D:\\private\\reference.png");
   assert.equal(projectInput.brief.source.type, "generated-image");
   assert.equal(projectInput.brief.source.imagePath, undefined);
@@ -557,7 +559,7 @@ test("uses one reference snapshot for palette extraction and later reuse rejecti
     dependencies.createThemeBrief = async (input) => {
       paletteInputPath = input.imagePath;
       paletteInputHash = createHash("sha256")
-        .update(await readFile(input.imagePath))
+        .update(input.imageBytes)
         .digest("hex");
       await writeFile(reference, "replacement reference bytes");
       return validReferenceBrief(input.imagePath);
@@ -574,12 +576,115 @@ test("uses one reference snapshot for palette extraction and later reuse rejecti
 
     assert.equal(result.exitCode, 2);
     assert.equal(result.value.error.code, "REFERENCE_ASSET_REUSE_FORBIDDEN");
-    assert.notEqual(paletteInputPath, reference);
+    assert.equal(paletteInputPath, reference);
     assert.equal(paletteInputHash, expectedHash);
     assert.equal(result.value.error.details.referenceSha256, paletteInputHash);
     assert.equal(result.value.error.details.assetSha256, paletteInputHash);
     assert.equal(projectCalls, 0);
-    await assert.rejects(access(paletteInputPath), { code: "ENOENT" });
+    await access(paletteInputPath);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("keeps palette input immutable when the staged reference is replaced", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-reference-palette-replaced-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const originalBytes = await readFile(fileURLToPath(
+    new URL("../assets/presets/sakura-glass/hero.png", import.meta.url),
+  ));
+  const replacementBytes = await readFile(fileURLToPath(
+    new URL("../assets/presets/amber-study/hero.png", import.meta.url),
+  ));
+  const originalHash = createHash("sha256").update(originalBytes).digest("hex");
+  let sessionHash = null;
+  let stagingDirectory = null;
+  let paletteInputPath = null;
+  let paletteInputHash = null;
+  let projectCalls = 0;
+  try {
+    await writeFile(reference, originalBytes);
+    await writeFile(hero, replacementBytes);
+    const dependencies = testDependencies();
+    dependencies.createReferenceAssetSession = async (input) => {
+      const session = await referenceAssets.createReferenceAssetSession(input);
+      sessionHash = session.reference.sha256;
+      stagingDirectory = session.directory;
+      await writeFile(session.reference.path, replacementBytes);
+      return session;
+    };
+    dependencies.createThemeBrief = async (input) => {
+      paletteInputPath = input.imagePath;
+      const bytes = input.imageBytes ?? await readFile(input.imagePath);
+      paletteInputHash = createHash("sha256").update(bytes).digest("hex");
+      return createThemeBrief(input);
+    };
+    dependencies.createWorkBuddyThemeProject = async () => {
+      projectCalls += 1;
+      throw new Error("a replaced staged reference must not reach final publication");
+    };
+
+    const result = await runCli([
+      "prepare", "--software", "workbuddy", "--image", reference,
+      "--hero-image", hero, "--output", join(root, "output"), "--json",
+    ], dependencies);
+
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.value.error.code, "REFERENCE_ASSET_STAGING_MISMATCH");
+    assert.equal(sessionHash, originalHash);
+    assert.equal(paletteInputPath, reference);
+    assert.equal(paletteInputHash, sessionHash);
+    assert.equal(projectCalls, 0);
+    await assert.rejects(access(stagingDirectory), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("uses immutable palette bytes after staging deletion and still rejects the original bytes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-reference-palette-deleted-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const originalBytes = await readFile(fileURLToPath(
+    new URL("../assets/presets/sakura-glass/hero.png", import.meta.url),
+  ));
+  const originalHash = createHash("sha256").update(originalBytes).digest("hex");
+  let sessionHash = null;
+  let paletteInputHash = null;
+  let projectCalls = 0;
+  try {
+    await writeFile(reference, originalBytes);
+    await writeFile(hero, originalBytes);
+    const dependencies = testDependencies();
+    dependencies.createReferenceAssetSession = async (input) => {
+      const session = await referenceAssets.createReferenceAssetSession(input);
+      sessionHash = session.reference.sha256;
+      await rm(session.reference.path, { force: true });
+      return session;
+    };
+    dependencies.createThemeBrief = async (input) => {
+      const bytes = input.imageBytes ?? await readFile(input.imagePath);
+      paletteInputHash = createHash("sha256").update(bytes).digest("hex");
+      return createThemeBrief(input);
+    };
+    dependencies.createWorkBuddyThemeProject = async () => {
+      projectCalls += 1;
+      throw new Error("reused original bytes must not reach final publication");
+    };
+
+    const result = await runCli([
+      "prepare", "--software", "workbuddy", "--image", reference,
+      "--hero-image", hero, "--output", join(root, "output"), "--json",
+    ], dependencies);
+
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.value.error.code, "REFERENCE_ASSET_REUSE_FORBIDDEN");
+    assert.equal(sessionHash, originalHash);
+    assert.equal(paletteInputHash, sessionHash);
+    assert.equal(result.value.error.details.referenceSha256, sessionHash);
+    assert.equal(result.value.error.details.assetSha256, sessionHash);
+    assert.equal(projectCalls, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -784,6 +889,8 @@ test("real WorkBuddy and TraeWork project generators never publish the reference
     const referenceBytes = Buffer.from(`private ${target.appId} reference bytes`);
     const generatedBytes = Buffer.from(`independently generated ${target.appId} hero bytes`);
     let paletteInputPath = null;
+    let paletteInputHash = null;
+    let paletteBytesEnumerable = null;
     try {
       await writeFile(reference, referenceBytes);
       await writeFile(hero, generatedBytes);
@@ -794,6 +901,8 @@ test("real WorkBuddy and TraeWork project generators never publish the reference
       });
       dependencies.createThemeBrief = async (input) => {
         paletteInputPath = input.imagePath;
+        paletteInputHash = createHash("sha256").update(input.imageBytes).digest("hex");
+        paletteBytesEnumerable = Object.keys(input).includes("imageBytes");
         return validReferenceBrief(input.imagePath);
       };
       if (target.appId === "workbuddy") {
@@ -809,7 +918,14 @@ test("real WorkBuddy and TraeWork project generators never publish the reference
 
       assert.equal(result.exitCode, 0, target.appId);
       assert.equal(result.value.brief.source.imagePath, reference, target.appId);
-      assert.notEqual(paletteInputPath, reference, target.appId);
+      assert.equal(paletteInputPath, reference, target.appId);
+      assert.equal(
+        paletteInputHash,
+        createHash("sha256").update(referenceBytes).digest("hex"),
+        target.appId,
+      );
+      assert.equal(paletteBytesEnumerable, false, target.appId);
+      assert.equal(Object.hasOwn(result.value.brief, "imageBytes"), false, target.appId);
       assert.deepEqual(await readFile(join(output, "assets", "hero.png")), generatedBytes);
       const publishedText = [
         await readFile(result.value.project.manifestPath, "utf8"),
@@ -825,7 +941,7 @@ test("real WorkBuddy and TraeWork project generators never publish the reference
         false,
         target.appId,
       );
-      await assert.rejects(access(paletteInputPath), { code: "ENOENT" });
+      await access(paletteInputPath);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -878,6 +994,7 @@ test("reports cleanup failure without losing the project build error", async () 
       size: 17,
       sha256: "b".repeat(64),
     },
+    takeReferenceBytes: () => Buffer.alloc(17, 0x62),
     stageFinalAssets: async () => [{
       role: "hero",
       path: `${stagingRoot}\\hero.png`,
