@@ -458,3 +458,51 @@ test("rejects malformed restored evidence with a stable acceptance error", () =>
     (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
   );
 });
+
+test("rejects same semantic evidence key even when evidence filenames differ", () => {
+  const results = structuredClone(base.results);
+  results.visual.push({
+    phase: "qualification", page: "welcome", passed: true,
+    screenshot: "qualification-welcome-second.png",
+  });
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, trace: activeTrace }),
+    (error) => (
+      error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE" &&
+      error.details.errors.some((entry) => entry.code === "ACCEPTANCE_EVIDENCE_DUPLICATE")
+    ),
+  );
+});
+
+test("rejects restored false result even when a true result uses the same key", () => {
+  const trace = {
+    schemaVersion: 1,
+    events: [
+      ...prerequisites,
+      { type: "qualification-applied", attempt: 1 },
+      { type: "qualification-verified", attempt: 1, passed: false },
+      { type: "restore-passed" },
+      { type: "delivered-restored" },
+    ],
+  };
+  const results = structuredClone(restoredEvidence.results);
+  results.technical.push({
+    phase: "restore", check: "renderer-restored", passed: false,
+    evidence: "renderer-false.json",
+  });
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, results, receipts: restoredEvidence.receipts, trace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});
+
+test("rejects blank report identity and known-boundary strings", () => {
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, target: {}, trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+  assert.throws(
+    () => buildAcceptanceReport({ ...base, knownBoundaries: ["  "], trace: activeTrace }),
+    (error) => error.code === "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+  );
+});

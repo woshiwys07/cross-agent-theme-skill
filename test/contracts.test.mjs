@@ -139,6 +139,149 @@ test("binds evidence phases attempts and receipts to each acceptance terminal", 
   assert.equal(validateContract("acceptance-report", restored).valid, false);
 });
 
+test("rejects semantic-key duplicate padding across every active evidence matrix", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const active = values["acceptance-report"];
+  const cases = [
+    ["visual", (value) => {
+      value.results.visual = [
+        ...Array.from({ length: 9 }, (_, index) => ({
+          phase: "qualification", page: "welcome", passed: true,
+          screenshot: `qualification-welcome-${index}.png`,
+        })),
+        ...active.results.visual.filter((item) => item.phase === "final"),
+      ];
+    }],
+    ["interaction", (value) => {
+      value.results.interaction = [
+        ...Array.from({ length: 8 }, (_, index) => ({
+          phase: "qualification", check: "input-cleared", passed: true,
+          evidence: `qualification-input-cleared-${index}.json`,
+        })),
+        ...active.results.interaction.filter((item) => item.phase === "final"),
+      ];
+    }],
+    ["technical", (value) => {
+      value.results.technical = [
+        ...Array.from({ length: 7 }, (_, index) => ({
+          phase: "qualification", check: "compatible", passed: true,
+          evidence: `qualification-compatible-${index}.json`,
+        })),
+        ...active.results.technical.filter((item) => item.phase !== "qualification"),
+      ];
+    }],
+    ["contrast", (value) => {
+      value.results.contrast = [
+        ...Array.from({ length: 3 }, (_, index) => ({
+          phase: "qualification", category: "body-text", page: "conversation",
+          ratio: 5.5, threshold: 4.5, passed: true,
+          evidence: `qualification-body-text-${index}.json`,
+        })),
+        ...active.results.contrast.filter((item) => item.phase === "final"),
+      ];
+    }],
+  ];
+
+  for (const [kind, mutate] of cases) {
+    const value = structuredClone(active);
+    mutate(value);
+    const result = validateContract("acceptance-report", value);
+    assert.equal(result.valid, false, kind);
+    assert.ok(result.errors.some((error) => error.code === "ACCEPTANCE_EVIDENCE_DUPLICATE"), kind);
+  }
+});
+
+test("rejects contradictory or duplicate restored evidence", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const blocked = structuredClone(values["acceptance-report"]);
+  blocked.finalStatus = "restored-after-failure";
+  blocked.phases = {
+    qualification: "not-passed", restore: "passed", repeatedRestore: "not-run",
+    delivery: "not-active",
+  };
+  blocked.attempts = [
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+  ];
+  blocked.results = {
+    technical: [
+      { phase: "restore", check: "original-restored", passed: true, evidence: "original.json" },
+      { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer-true.json" },
+      { phase: "restore", check: "renderer-restored", passed: false, evidence: "renderer-false.json" },
+    ],
+    visual: [], interaction: [], contrast: [],
+  };
+  blocked.receipts = { apply: "apply.json", restore: "restore.json" };
+
+  const result = validateContract("acceptance-report", blocked);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === "ACCEPTANCE_EVIDENCE_DUPLICATE"));
+  assert.ok(result.errors.some((error) => error.code === "ACCEPTANCE_RESULT_FAILED"));
+});
+
+test("requires strict continuous applied verified attempt pairs for every terminal", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const active = values["acceptance-report"];
+  const invalidActiveAttempts = [
+    [{ type: "qualification-verified", attempt: 1, passed: true }],
+    [{ type: "qualification-applied", attempt: 1 }],
+    [
+      { type: "qualification-applied", attempt: 1 },
+      { type: "qualification-verified", attempt: 1, passed: true },
+      { type: "qualification-applied", attempt: 2 },
+      { type: "qualification-verified", attempt: 2, passed: true },
+    ],
+    [
+      { type: "qualification-applied", attempt: 2 },
+      { type: "qualification-verified", attempt: 2, passed: true },
+    ],
+  ];
+  for (const attempts of invalidActiveAttempts) {
+    const value = structuredClone(active);
+    value.attempts = attempts;
+    const result = validateContract("acceptance-report", value);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.code === "ACCEPTANCE_ATTEMPTS_INVALID"));
+  }
+
+  const restored = structuredClone(active);
+  restored.finalStatus = "restored-after-failure";
+  restored.phases = {
+    qualification: "not-passed", restore: "passed", repeatedRestore: "not-run",
+    delivery: "not-active",
+  };
+  restored.results = {
+    technical: [
+      { phase: "restore", check: "original-restored", passed: true, evidence: "original.json" },
+      { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer.json" },
+    ],
+    visual: [], interaction: [], contrast: [],
+  };
+  restored.receipts = { apply: "apply.json", restore: "restore.json" };
+  restored.attempts = [
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    { type: "qualification-applied", attempt: 2 },
+  ];
+  assert.ok(validateContract("acceptance-report", restored).errors.some(
+    (error) => error.code === "ACCEPTANCE_ATTEMPTS_INVALID",
+  ));
+});
+
+test("requires nonblank acceptance identities and boundaries", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const active = values["acceptance-report"];
+  for (const field of ["target", "provider", "theme"]) {
+    const value = structuredClone(active);
+    value[field] = {};
+    assert.equal(validateContract("acceptance-report", value).valid, false, field);
+  }
+
+  const blankBoundary = structuredClone(active);
+  blankBoundary.knownBoundaries = ["   "];
+  assert.equal(validateContract("acceptance-report", blankBoundary).valid, false);
+});
+
 test("throws a stable error for an unknown kind", () => {
   assert.throws(
     () => assertContract("unknown", {}),

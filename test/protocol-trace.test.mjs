@@ -322,3 +322,41 @@ test("rejects duplicate repeated restore and final verification", () => {
   ));
   assert.ok(errorCodes(finalVerify).includes("DUPLICATE_FINAL_VERIFY"));
 });
+
+test("accepts closed canvas only after target research and immediately blocks", () => {
+  const result = validateProtocolTrace(trace(
+    "capability-check-passed", "research-required", "target-researched",
+    "closed-canvas-detected", "blocked-before-mutation",
+  ));
+  assert.deepEqual(result, {
+    valid: true, errors: [], attempts: 0, terminal: "blocked-before-mutation",
+  });
+});
+
+test("rejects closed canvas before target research or after mutation", () => {
+  const beforeResearch = validateProtocolTrace(trace(
+    "capability-check-passed", "research-required", "closed-canvas-detected",
+    "blocked-before-mutation",
+  ));
+  assert.ok(errorCodes(beforeResearch).includes("CLOSED_CANVAS_BEFORE_RESEARCH"));
+
+  const afterMutation = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    "closed-canvas-detected", "blocked-before-mutation",
+  ));
+  assert.ok(errorCodes(afterMutation).includes("CLOSED_CANVAS_AFTER_MUTATION"));
+});
+
+test("locks every event after closed canvas except the immediate blocked terminal", () => {
+  for (const next of [
+    "approval-granted", "paint-stack-mapped", "final-applied", "delivered-active",
+  ]) {
+    const result = validateProtocolTrace(trace(
+      "capability-check-passed", "research-required", "target-researched",
+      "closed-canvas-detected", next, "blocked-before-mutation",
+    ));
+    assert.equal(result.valid, false, next);
+    assert.ok(errorCodes(result).includes("EVENT_AFTER_CLOSED_CANVAS"), next);
+  }
+});

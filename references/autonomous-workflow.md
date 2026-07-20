@@ -17,7 +17,7 @@
 | `THEME_SOURCE` | 能读取主题来源 | 生成通过合同验证的 ThemeBrief，并记录 `theme-ready`；参考图再生成可另记 `reference-image-regenerated` | 来源不合法且无法无损补全时保持未修改并阻断 |
 | `TARGET_DISCOVERY` | 软件、系统和版本精确 | 保存目标身份、渲染技术和版本证据 | 无法精确识别时保持 `research-required`，不得申请 apply |
 | `PROVIDER_RESEARCH` | 目标身份已确认 | 依次记录官方入口、成熟项目、许可证、版本证据、成功可能性、风险和回滚；可靠路径确认后记录 `target-researched` | 无可靠 Provider 时保持 `research-required` 并在修改前阻断 |
-| `PAINT_STACK` | Provider 候选可只读检查 | 映射根节点、底层画布、阅读层、composer/editor、overlay、stacking context、Shadow DOM、Canvas 与原生边界，记录 `paint-stack-mapped` | 封闭 Shadow DOM、Canvas 或原生表面无可靠入口时可记 `closed-canvas-detected`，随后修改前阻断 |
+| `PAINT_STACK` | Provider 候选可只读检查 | 映射根节点、底层画布、阅读层、composer/editor、overlay、stacking context、Shadow DOM、Canvas 与原生边界，记录 `paint-stack-mapped` | 封闭 Shadow DOM、Canvas 或原生表面无可靠入口时，只能在 `target-researched` 后、尚无 mutation 时记录 `closed-canvas-detected`，下一条必须是 `blocked-before-mutation` |
 | `CONTRACT_BUILD` | paint stack 已证实 | 生成并验证 ThemeBrief、TargetResearch、TargetMap、CoverageContract，记录 `contracts-built` | 合同不完整时返回研究或映射，不得 prepare apply |
 | `PREPARE` | 合同有效且 Provider 路径可靠 | 只生成目标专用项目、备份计划和 pending receipt，记录 `prepared` | 产物含远程资源、脚本或越界路径时删除产物并阻断 |
 | `INSPECT` | prepare 成功 | 只读检查版本、绑定、目标路径、危险内容、备份与恢复命令，记录 `inspected` | inspect 不通过时修正准备产物或阻断，不得修改目标 |

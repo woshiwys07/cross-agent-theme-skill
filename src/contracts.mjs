@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { validateAcceptanceReportSemantics } from "./acceptance-report-semantics.mjs";
 import { ThemeSkillError } from "./errors.mjs";
 
 const readFileAsync = promisify(readFile);
@@ -33,7 +34,10 @@ export function validateContract(kind, value) {
       : `$${entry.instancePath || ""}`,
     message: `${entry.instancePath || "$"} ${entry.message}`,
   }));
-  return { valid: valid === true, errors };
+  if (kind === "acceptance-report") {
+    errors.push(...validateAcceptanceReportSemantics(value));
+  }
+  return { valid: valid === true && errors.length === 0, errors };
 }
 
 export function assertContract(kind, value) {

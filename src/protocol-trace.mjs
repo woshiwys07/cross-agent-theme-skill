@@ -70,6 +70,7 @@ export function validateProtocolTrace(trace) {
   let repeatedRestoreCount = 0;
   let finalApplyCount = 0;
   let finalVerifyCount = 0;
+  let closedCanvasSeen = false;
 
   const prerequisitesComplete = () => (
     prerequisiteIndex === PREREQUISITES.length && !prerequisiteOrderInvalid
@@ -95,7 +96,34 @@ export function validateProtocolTrace(trace) {
       return;
     }
 
+    if (closedCanvasSeen && type !== "blocked-before-mutation") {
+      errors.push(error(
+        "EVENT_AFTER_CLOSED_CANVAS",
+        index,
+        "closed-canvas-detected 后只能立即记录 blocked-before-mutation。",
+      ));
+      return;
+    }
+
     if (type === "research-required") researchRequiredSeen = true;
+
+    if (type === "closed-canvas-detected") {
+      if (!seenPrerequisites.has("target-researched")) {
+        errors.push(error(
+          "CLOSED_CANVAS_BEFORE_RESEARCH",
+          index,
+          "closed-canvas-detected 必须在 target-researched 后记录。",
+        ));
+      }
+      if (mutationOccurred) {
+        errors.push(error(
+          "CLOSED_CANVAS_AFTER_MUTATION",
+          index,
+          "发生修改后不得再进入 closed-canvas 修改前阻断分支。",
+        ));
+      }
+      closedCanvasSeen = true;
+    }
 
     if (PREREQUISITES.includes(type)) {
       if (seenPrerequisites.has(type)) {

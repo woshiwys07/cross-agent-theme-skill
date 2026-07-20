@@ -28,7 +28,9 @@
 
 每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。对比度固定类别为 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1）。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
 
-Schema 与运行时只验证结构、固定覆盖集合、声明状态和数值阈值的一致性，不鉴真截图像素、文件存在性、receipt 内容或外部 Provider 操作。Agent 必须实际执行并如实记录，不能把 contract pass 当成外部事实完成。
+直接使用 raw JSON Schema/Ajv 只验证结构，不是完整语义入口；仓库内必须调用 `validateContract("acceptance-report", value)` 或 CLI，使语义键唯一性、跨阶段矩阵、attempt 成对顺序和终态一致性同时生效。`buildAcceptanceReport()` 复用同一语义校验，不能另写一套较宽松规则。
+
+合同校验仍不鉴真截图像素、文件存在性、receipt 内容或外部 Provider 操作。Agent 必须实际执行并如实记录，不能把 contract pass 当成外部事实完成。
 
 ## 截图
 

@@ -120,6 +120,12 @@ test("publishes canonical acceptance keys and evidence trust boundaries", async 
   ]) assert.match(verification, new RegExp(`\\b${key}\\b`));
   assert.match(verification, /不鉴真[\s\S]*截图像素[\s\S]*文件存在性[\s\S]*receipt 内容[\s\S]*Provider 操作/);
   assert.match(verification, /不能把 contract pass 当成外部事实完成/);
+  assert.match(verification, /raw JSON Schema[\s\S]*只验证结构/);
+  assert.match(verification, /validateContract[\s\S]*CLI/);
+
+  const schema = JSON.parse(await read("contracts/acceptance-report.schema.json"));
+  assert.match(schema.$comment, /structure only/);
+  assert.match(schema.$comment, /validateContract/);
 });
 
 test("provides copy-ready prompts for adding themes and target software", async () => {
