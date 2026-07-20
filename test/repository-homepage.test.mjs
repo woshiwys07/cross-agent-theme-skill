@@ -112,3 +112,33 @@ test("rejects non-quiet pixels adjoining the detected QR", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("publishes a concise Chinese product-first repository homepage", async () => {
+  const readme = await readFile(new URL("README.md", root), "utf8");
+  assert.match(readme, /^# 软件主题换肤 Skill$/m);
+  for (const heading of [
+    "快速开始", "精选主题案例", "它能做什么", "工作流程", "支持范围与安全边界",
+    "文档入口", "联系与反馈",
+  ]) assert.match(readme, new RegExp(`^## ${heading}$`, "m"));
+
+  const themes = [
+    ["sakura-glass", "樱花玻璃"],
+    ["cloud-paper", "云岚纸境"],
+    ["amber-study", "琥珀书房"],
+    ["midnight-neon", "午夜霓虹"],
+    ["nebula-aurora", "星云极光"],
+    ["obsidian-gold", "黑曜鎏金"],
+  ];
+  for (const [id, name] of themes) {
+    assert.match(readme, new RegExp(name));
+    assert.match(readme, new RegExp(`assets/presets/${id}/preview\\.webp`));
+    await access(new URL(`assets/presets/${id}/preview.webp`, root));
+  }
+
+  assert.match(readme, /10 套/);
+  assert.match(readme, /使用 cross-agent-theme，把 WorkBuddy 换成主题库里的樱花玻璃，并完成验收。/);
+  assert.match(readme, /https:\/\/github\.com\/woshiwys07/);
+  assert.match(readme, /https:\/\/github\.com\/woshiwys07\/cross-agent-theme-skill\/issues/);
+  assert.match(readme, /assets\/contact\/wechat-qr\.png/);
+  assert.doesNotMatch(readme, /(?:^|[\s("'=])[A-Z]:[\\/]|(?:file|vscode):\/\//im);
+});
