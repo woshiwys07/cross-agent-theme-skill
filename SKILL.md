@@ -15,7 +15,7 @@ description: Use when a user asks any AI Agent to create, apply, verify, replace
 
 `UNDERSTAND -> CAPABILITY_CHECK -> THEME_SOURCE -> TARGET_DISCOVERY -> PROVIDER_RESEARCH -> PAINT_STACK -> CONTRACT_BUILD -> PREPARE -> INSPECT -> APPROVAL -> QUALIFY_APPLY -> VERIFY -> RESTORE -> REPEATED_RESTORE -> FINAL_APPLY -> FINAL_VERIFY -> DELIVER_ACTIVE`
 
-先读 `references/autonomous-workflow.md`。按来源再读 `references/theme-sources.md`；未知目标读 `references/target-research.md` 和 `references/paint-stack.md`；应用前读 `references/safety.md`；验收读 `references/verification.md`；失败读 `references/troubleshooting.md`。
+先读 `references/autonomous-workflow.md` 的状态进入条件、输出合同和失败转移。按来源再读 `references/theme-sources.md`；未知目标读 `references/target-research.md` 和 `references/paint-stack.md`；申请授权及处理证据前读 `references/safety.md`；资格与最终验收读 `references/verification.md`；任何失败或协议错误读 `references/troubleshooting.md`。具体表格和故障处置只保留在这些 reference 中。
 
 ## Hard gates
 

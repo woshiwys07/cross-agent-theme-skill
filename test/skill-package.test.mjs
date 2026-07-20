@@ -86,6 +86,22 @@ test("keeps the workflow tutorial in references instead of the protocol entry", 
   assert.doesNotMatch(skill, /theme\.mjs/);
 });
 
+test("documents the full visual interaction restore and delivery matrix", async () => {
+  const verification = await read("references/verification.md");
+  for (const page of [
+    "欢迎页", "普通对话", "长对话", "表格", "代码块", "引用", "菜单", "弹窗",
+    "设置页", "恢复后", "最终重新应用",
+  ]) {
+    assert.match(verification, new RegExp(page));
+  }
+  for (const check of [
+    "输入但不发送", "全选并清空", "焦点环", "横向溢出", "4.5:1", "3:1",
+    "renderer.restored=false",
+  ]) {
+    assert.match(verification, new RegExp(check.replace(/[.:]/g, "\\$&")));
+  }
+});
+
 test("provides copy-ready prompts for adding themes and target software", async () => {
   const continuation = await read("references/continuation.md");
 

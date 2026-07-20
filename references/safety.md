@@ -1,16 +1,34 @@
-# Safety and recovery
+# 安全、授权与恢复
 
-- Pin Provider versions. Do not use runtime `latest` dependencies.
-- Create a pending receipt before every mutation.
-- Keep Provider raw output and error details.
-- Do not modify `app.asar`, installation directories or user databases.
-- Do not execute theme JavaScript, remote CSS, `@import`, or unknown network resources.
-- Do not terminate or restart a process without explicit approval.
-- Keep CodeDrobe CDP connections on the loopback interface.
-- Stop when software versions do not match verified evidence.
-- Attempt the declared Provider restore after a partial apply failure.
-- Preserve receipts, backups and logs when restore fails.
-- Treat repeated page-specific selector patches as an unmaintainable route.
+## 授权范围与撤销
+
+- 只读研究、ThemeBrief、prepare 和 inspect 可以先完成；首次真实 apply、重启或结束进程前必须取得明确授权。
 - 总授权只覆盖三轮内已声明的 Provider 操作，不覆盖安装目录修改、安全降级或外部发送。
+- `approval-revoked` 不可逆：不得重新授权同一 trace，不得继续 repair、apply 或其他事件。修改前撤权只能收束为 `blocked-before-mutation`。
+- 如果撤权时已经发生修改，立即停止并如实交接。当前 trace 合同没有“修改后撤权再恢复”的有效分支，不得伪造终态或擅自扩张授权。
 
-After restore, confirm that the software starts, the Provider root marker is gone, core navigation/input still works, and a repeated restore is harmless.
+## Provider 与目标边界
+
+- 固定 Provider 版本，不使用运行时 `latest` 依赖；版本与已验证证据不匹配时停止。
+- 每次修改前创建 pending receipt，保存 Provider 原始输出、错误细节、备份和声明的回滚方法。
+- 不修改 `app.asar`、安装目录、用户数据库或安全机制；不执行主题 JavaScript、远程 CSS、`@import` 或未知网络资源。
+- CodeDrobe CDP 连接只限 loopback；封闭 Shadow DOM、Canvas 或原生表面没有可靠入口时保持 `research-required`。
+
+## 隐私证据与截图
+
+- DOM/控件证据落盘前调用 `sanitizeEvidence()`；它只保留允许的结构字段，不得把原始文本、表单值、链接、媒体源、accessible name、绝对路径或身份信息提交到仓库。
+- 截图只能写入本次 Agent 独占、受信任且不会被其他进程替换的临时目录。`removeTransientScreenshots()` 只接收明确文件列表，不接收目录、glob、递归枚举、符号链接或 junction。
+- 截图默认删除：验收结束调用清理函数且不设置 `retainApproved:true`。只有用户明确批准保留时才可保留脱敏副本；不得把真实聊天截图、receipt、日志或 AcceptanceReport 提交到公共仓库。
+
+## 输入与外部动作禁令
+
+- 输入探针只能“输入但不发送”，检查后必须全选并清空；不得按发送快捷键。
+- 禁止自动发送消息、提交表单/代码/工单、支付/购买、删除远端内容、安装扩展、登录/登出、改密码/权限/账号/同步或触发任何对外副作用。
+- 弹窗和设置验证只允许打开、读取、移动焦点和安全关闭；遇到确认、提交或付费入口立即返回。
+
+## 恢复失败门禁
+
+- 资格失败或部分 apply 后，只能执行已声明的 Provider restore；成功必须有原版视觉、根标记消失和核心导航/输入可用的证据。
+- `renderer.restored=false`、恢复异常或恢复证据缺失都等同 `restore-failed`。记录后立即停止，禁止继续 repair、apply、final apply 或任何 delivery 事件。
+- 恢复失败时保留唯一备份、pending receipt、Provider 原始输出和日志供人工处理；不得声称 `restored-after-failure`，也不得为了“完成报告”伪造三种终态。
+- 首次恢复成功后还要执行 repeated restore 并证明幂等；只有两次恢复均通过才允许最终重新应用。
