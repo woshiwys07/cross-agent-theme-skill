@@ -27,14 +27,18 @@ function contrastRatio(foreground, background) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
-test("lists the six built-in presets in stable order", async () => {
+test("lists the ten canonical presets in stable order", async () => {
   assert.deepEqual(await listPresets(), [
-    "aurora",
-    "cyber",
-    "galaxy",
-    "neon",
-    "sakura",
-    "summer",
+    "amber-study",
+    "celadon-coast",
+    "cloud-paper",
+    "deep-sea-glow",
+    "forest-tea",
+    "midnight-neon",
+    "moon-ink",
+    "nebula-aurora",
+    "obsidian-gold",
+    "sakura-glass",
   ]);
 });
 
@@ -44,6 +48,13 @@ test("maps a Chinese style description to the sakura preset", async () => {
   assert.equal(brief.id, "sakura");
   assert.equal(brief.source.type, "description");
   assert.match(brief.colors.accent, /^#[0-9A-F]{6}$/i);
+});
+
+test("keeps legacy flat presets loadable by explicit id", async () => {
+  const legacy = await loadPreset("sakura");
+
+  assert.equal(legacy.id, "sakura");
+  assert.equal(legacy.displayName, "\u6a31\u82b1");
 });
 
 test("loads the aurora preset", async () => {

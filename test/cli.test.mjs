@@ -662,5 +662,5 @@ test("the platform-independent script emits machine-readable JSON", () => {
 
   assert.equal(result.status, 0, result.stderr);
   const value = JSON.parse(result.stdout);
-  assert.equal(value[0].id, "aurora");
+  assert.equal(value[0].id, "amber-study");
 });

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { ThemeSkillError } from "./errors.mjs";
+import { listThemePacks, loadThemePack } from "./theme-library.mjs";
 
 const PRESET_DIRECTORY = new URL("../assets/presets/", import.meta.url);
 const COLOR_KEYS = [
@@ -75,7 +76,7 @@ function validatePreset(preset, filename) {
   return preset;
 }
 
-export async function listPresets() {
+async function listLegacyPresets() {
   const entries = await readdir(PRESET_DIRECTORY);
   return entries
     .filter((entry) => entry.endsWith(".json"))
@@ -83,8 +84,8 @@ export async function listPresets() {
     .sort();
 }
 
-export async function loadPreset(id) {
-  const available = await listPresets();
+async function loadLegacyPreset(id) {
+  const available = await listLegacyPresets();
   if (!available.includes(id)) {
     throw new ThemeSkillError("PRESET_NOT_FOUND", `没有名为“${id}”的内置主题。`, {
       available,
@@ -93,6 +94,19 @@ export async function loadPreset(id) {
   const filename = new URL(`${id}.json`, PRESET_DIRECTORY);
   const preset = JSON.parse(await readFile(filename, "utf8"));
   return validatePreset(preset, fileURLToPath(filename));
+}
+
+export async function listPresets() {
+  return listThemePacks();
+}
+
+export async function loadPreset(id) {
+  try {
+    return await loadThemePack(id);
+  } catch (error) {
+    if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
+    return loadLegacyPreset(id);
+  }
 }
 
 export async function extractPalette(imagePath) {
@@ -133,6 +147,12 @@ async function presetFromDescription(description) {
   const normalized = description.toLocaleLowerCase();
   for (const id of await listPresets()) {
     const preset = await loadPreset(id);
+    if (preset.keywords.some((keyword) => normalized.includes(keyword.toLocaleLowerCase()))) {
+      return preset;
+    }
+  }
+  for (const id of await listLegacyPresets()) {
+    const preset = await loadLegacyPreset(id);
     if (preset.keywords.some((keyword) => normalized.includes(keyword.toLocaleLowerCase()))) {
       return preset;
     }
