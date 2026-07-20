@@ -10,6 +10,11 @@ const trace = (...types) => ({
 
 const errorCodes = (value) => value.errors.map((error) => error.code);
 
+const prerequisites = [
+  "capability-check-passed", "theme-ready", "target-researched", "paint-stack-mapped",
+  "contracts-built", "prepared", "inspected", "approval-granted",
+];
+
 test("accepts qualification restore repeated restore and final delivery", () => {
   const value = trace(
     "capability-check-passed", "theme-ready", "target-researched", "paint-stack-mapped",
@@ -203,4 +208,35 @@ test("does not allow blocked-before-mutation after a mutation occurred", () => {
   ));
   assert.equal(result.valid, false);
   assert.ok(errorCodes(result).includes("BLOCKED_AFTER_MUTATION"));
+});
+
+test("rejects active delivery when the ordered execution prerequisites are omitted", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted",
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed", "repeated-restore-passed", "final-applied", "final-verified",
+    "delivered-active",
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("PREREQUISITES_INCOMPLETE"));
+  assert.equal(result.terminal, null);
+});
+
+test("rejects an unknown event even when the trace later blocks before mutation", () => {
+  const result = validateProtocolTrace(trace("invented-provider-event", "blocked-before-mutation"));
+  assert.equal(result.valid, false);
+  assert.equal(result.errors[0].code, "UNKNOWN_EVENT_TYPE");
+});
+
+test("rejects a new qualification round after a passed round was restored", () => {
+  const result = validateProtocolTrace(trace(
+    ...prerequisites,
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed",
+    { type: "qualification-applied", attempt: 2 },
+  ));
+  assert.equal(result.valid, false);
+  assert.ok(errorCodes(result).includes("QUALIFICATION_AFTER_PASS"));
 });

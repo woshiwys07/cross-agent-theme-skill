@@ -17,6 +17,73 @@ function qualificationPhase(events) {
   return lastVerification.passed === true ? "passed" : "not-passed";
 }
 
+function isEvidenceString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function hasPassed(items, predicate) {
+  return Array.isArray(items) && items.some((item) => item?.passed === true && predicate(item));
+}
+
+function requireAcceptanceEvidence(report) {
+  const missing = [];
+  const results = report.results ?? {};
+  const receipts = report.receipts ?? {};
+
+  if (report.finalStatus === "passed-and-active") {
+    for (const phase of ["qualification", "final"]) {
+      if (!hasPassed(results.visual, (item) => (
+        item.phase === phase && isEvidenceString(item.page) && isEvidenceString(item.screenshot)
+      ))) missing.push(`visual:${phase}`);
+      if (!hasPassed(results.interaction, (item) => (
+        item.phase === phase && isEvidenceString(item.check) && isEvidenceString(item.evidence)
+      ))) missing.push(`interaction:${phase}`);
+      if (!hasPassed(results.contrast, (item) => (
+        item.phase === phase &&
+        isEvidenceString(item.page) &&
+        isEvidenceString(item.evidence) &&
+        Number.isFinite(item.ratio) &&
+        Number.isFinite(item.threshold) &&
+        item.threshold > 0 &&
+        item.ratio >= item.threshold
+      ))) missing.push(`contrast:${phase}`);
+    }
+
+    for (const [phase, check] of [
+      ["final-apply", "applied"],
+      ["final-verify", "full-matrix"],
+      ["final-active", "theme-active"],
+    ]) {
+      if (!hasPassed(results.technical, (item) => (
+        item.phase === phase && item.check === check && isEvidenceString(item.evidence)
+      ))) missing.push(`technical:${phase}`);
+    }
+
+    for (const receipt of ["apply", "restore", "repeatedRestore", "finalApply", "finalVerify"]) {
+      if (!isEvidenceString(receipts[receipt])) missing.push(`receipt:${receipt}`);
+    }
+  }
+
+  if (report.finalStatus === "restored-after-failure") {
+    if (!hasPassed(results.technical, (item) => (
+      item.phase === "restore" &&
+      item.check === "original-restored" &&
+      isEvidenceString(item.evidence)
+    ))) missing.push("technical:restore");
+    for (const receipt of ["apply", "restore"]) {
+      if (!isEvidenceString(receipts[receipt])) missing.push(`receipt:${receipt}`);
+    }
+  }
+
+  if (missing.length > 0) {
+    throw new ThemeSkillError(
+      "ACCEPTANCE_EVIDENCE_INCOMPLETE",
+      "AcceptanceReport 缺少与终态匹配的验收证据。",
+      { finalStatus: report.finalStatus, missing },
+    );
+  }
+}
+
 export function buildAcceptanceReport(input) {
   const trace = input?.trace;
   assertProtocolTrace(trace);
@@ -49,6 +116,7 @@ export function buildAcceptanceReport(input) {
     finalStatus: evaluated.terminal,
     knownBoundaries: input.knownBoundaries,
   };
+  requireAcceptanceEvidence(report);
   return assertContract("acceptance-report", report);
 }
 

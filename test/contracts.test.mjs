@@ -43,7 +43,27 @@ test("rejects unsupported final status", () => {
   };
   const result = validateContract("acceptance-report", value);
   assert.equal(result.valid, false);
-  assert.match(result.errors[0].message, /finalStatus/);
+  assert.ok(result.errors.some((error) => /finalStatus/.test(error.message)));
+});
+
+test("requires typed qualification final restore and active acceptance evidence", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const valid = values["acceptance-report"];
+  assert.deepEqual(validateContract("acceptance-report", valid), { valid: true, errors: [] });
+
+  const missingQualification = structuredClone(valid);
+  missingQualification.results.visual = missingQualification.results.visual.filter(
+    (item) => item.phase !== "qualification",
+  );
+  assert.equal(validateContract("acceptance-report", missingQualification).valid, false);
+
+  const missingRepeatedRestore = structuredClone(valid);
+  delete missingRepeatedRestore.receipts.repeatedRestore;
+  assert.equal(validateContract("acceptance-report", missingRepeatedRestore).valid, false);
+
+  const untypedVisual = structuredClone(valid);
+  untypedVisual.results.visual[0] = { phase: "qualification", passed: true };
+  assert.equal(validateContract("acceptance-report", untypedVisual).valid, false);
 });
 
 test("throws a stable error for an unknown kind", () => {

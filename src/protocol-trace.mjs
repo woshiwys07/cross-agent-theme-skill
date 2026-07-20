@@ -2,6 +2,32 @@ import { ThemeSkillError } from "./errors.mjs";
 
 const MUTATIONS = new Set(["qualification-applied", "repair-started", "final-applied"]);
 const TERMINALS = new Set(["delivered-active", "delivered-restored", "blocked-before-mutation"]);
+const PREREQUISITES = [
+  "capability-check-passed",
+  "theme-ready",
+  "target-researched",
+  "paint-stack-mapped",
+  "contracts-built",
+  "prepared",
+  "inspected",
+  "approval-granted",
+];
+const KNOWN_EVENTS = new Set([
+  ...PREREQUISITES,
+  "reference-image-regenerated",
+  "research-required",
+  "closed-canvas-detected",
+  "approval-revoked",
+  "qualification-applied",
+  "qualification-verified",
+  "restore-passed",
+  "restore-failed",
+  "repair-started",
+  "repeated-restore-passed",
+  "final-applied",
+  "final-verified",
+  ...TERMINALS,
+]);
 
 function error(code, index, message) {
   return { code, path: `$.events[${index}]`, message };
@@ -35,9 +61,40 @@ export function validateProtocolTrace(trace) {
   let finalVerified = false;
   let terminal = null;
   let terminalSeen = false;
+  let prerequisiteIndex = 0;
+  let prerequisiteOrderInvalid = false;
+
+  const prerequisitesComplete = () => (
+    prerequisiteIndex === PREREQUISITES.length && !prerequisiteOrderInvalid
+  );
+
+  const requirePrerequisites = (index) => {
+    if (!prerequisitesComplete()) {
+      errors.push(error(
+        "PREREQUISITES_INCOMPLETE",
+        index,
+        "修改或交付前必须按顺序完成完整执行前置。",
+      ));
+      return false;
+    }
+    return true;
+  };
 
   trace.events.forEach((event, index) => {
     const type = event?.type;
+
+    if (!KNOWN_EVENTS.has(type)) {
+      errors.push(error("UNKNOWN_EVENT_TYPE", index, "trace 包含未知事件类型。"));
+      return;
+    }
+
+    if (PREREQUISITES.includes(type)) {
+      if (type === PREREQUISITES[prerequisiteIndex]) {
+        prerequisiteIndex += 1;
+      } else {
+        prerequisiteOrderInvalid = true;
+      }
+    }
 
     if (halted) {
       if (MUTATIONS.has(type)) {
@@ -79,6 +136,7 @@ export function validateProtocolTrace(trace) {
     if (MUTATIONS.has(type) && !approved) {
       errors.push(error("MUTATION_BEFORE_APPROVAL", index, "修改发生在授权之前。"));
     }
+    if (MUTATIONS.has(type)) requirePrerequisites(index);
 
     if (type === "qualification-applied") {
       attempts += 1;
@@ -97,6 +155,9 @@ export function validateProtocolTrace(trace) {
       }
       if (repairRequired) {
         errors.push(error("APPLY_BEFORE_REPAIR", index, "失败恢复后必须先开始修复。"));
+      }
+      if (qualificationPassed) {
+        errors.push(error("QUALIFICATION_AFTER_PASS", index, "资格通过后不得开始新的资格轮次。"));
       }
       currentRound = { number: attempts, awaitingVerify: true, verified: false };
       qualificationPassed = false;
@@ -188,18 +249,20 @@ export function validateProtocolTrace(trace) {
 
     if (type === "delivered-active") {
       terminalSeen = true;
+      const prerequisitesValid = requirePrerequisites(index);
       if (!finalVerified) {
         errors.push(error("DELIVERY_BEFORE_FINAL_VERIFY", index, "交付前没有终态验证。"));
-      } else {
+      } else if (prerequisitesValid) {
         terminal = "passed-and-active";
       }
     }
 
     if (type === "delivered-restored") {
       terminalSeen = true;
+      const prerequisitesValid = requirePrerequisites(index);
       if (!failureObserved || !failureRestored || restorePending) {
         errors.push(error("DELIVERY_WITHOUT_RESTORE", index, "没有成功恢复失败轮次，不能声明 restored-after-failure。"));
-      } else {
+      } else if (prerequisitesValid) {
         terminal = "restored-after-failure";
       }
     }

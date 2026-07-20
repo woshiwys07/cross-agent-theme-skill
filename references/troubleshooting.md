@@ -17,7 +17,9 @@
 | `RESTORE_FAILED` | 不再修改目标；只保留 Provider 原始输出、pending receipt、备份和日志供人工处理 | 继续 repair/apply、重复试错、声称已恢复、删除唯一备份 | 恢复异常、证据缺失或 `renderer.restored=false` 立即停止，trace 不得继续 |
 | `UNSUPPORTED_SURFACE` | 转向官方 API、插件或已有专用 Provider 的只读研究 | 对封闭 Shadow DOM、Canvas、Qt/WPF/Flutter 或原生表面继续堆 CSS Hack | 没有可靠入口时保持 `research-required` 并在修改前阻断 |
 
-`validateProtocolTrace()` 的核心门禁还包括：`MUTATION_BEFORE_APPROVAL`、`INVALID_ATTEMPT_SEQUENCE`、`VERIFY_ATTEMPT_MISMATCH`、`INVALID_QUALIFICATION_RESULT`、`APPLY_BEFORE_VERIFY`、`APPLY_BEFORE_RESTORE`、`APPLY_BEFORE_REPAIR`、`REPAIR_BEFORE_RESTORE`、`ATTEMPT_LIMIT_EXCEEDED`、`EVENT_AFTER_APPROVAL_REVOKED`、`EVENT_AFTER_RESTORE_FAILURE`、`EVENT_AFTER_TERMINAL` 和 `MULTIPLE_TERMINALS`。遇到这些错误应修正 trace 或停止，不能通过改文档结论绕过验证器。
+`validateProtocolTrace()` 的核心门禁还包括：`UNKNOWN_EVENT_TYPE`、`PREREQUISITES_INCOMPLETE`、`MUTATION_BEFORE_APPROVAL`、`INVALID_ATTEMPT_SEQUENCE`、`VERIFY_ATTEMPT_MISMATCH`、`INVALID_QUALIFICATION_RESULT`、`APPLY_BEFORE_VERIFY`、`APPLY_BEFORE_RESTORE`、`APPLY_BEFORE_REPAIR`、`QUALIFICATION_AFTER_PASS`、`REPAIR_BEFORE_RESTORE`、`ATTEMPT_LIMIT_EXCEEDED`、`EVENT_AFTER_APPROVAL_REVOKED`、`EVENT_AFTER_RESTORE_FAILURE`、`EVENT_AFTER_TERMINAL` 和 `MULTIPLE_TERMINALS`。
+
+历史 trace 是不可改写的执行证据；遇到错误不能编辑、补写或重排旧事件。只能在安全恢复后修复编排器，并在必要时取得新授权，产生一条全新 trace；做不到就停止。撤权在单条 trace 内不可逆，任何后续新授权只能属于一次新的执行和新的 trace。
 
 ## 仓库十个场景
 

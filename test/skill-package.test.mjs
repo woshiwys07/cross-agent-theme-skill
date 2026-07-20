@@ -102,6 +102,14 @@ test("documents the full visual interaction restore and delivery matrix", async 
   }
 });
 
+test("treats protocol traces as immutable execution history", async () => {
+  const troubleshooting = await read("references/troubleshooting.md");
+  assert.match(troubleshooting, /历史 trace.*不可改写/);
+  assert.match(troubleshooting, /修复编排器[\s\S]*全新 trace/);
+  assert.match(troubleshooting, /撤权[\s\S]*单条 trace[\s\S]*不可逆/);
+  assert.doesNotMatch(troubleshooting, /修正 trace/);
+});
+
 test("provides copy-ready prompts for adding themes and target software", async () => {
   const continuation = await read("references/continuation.md");
 

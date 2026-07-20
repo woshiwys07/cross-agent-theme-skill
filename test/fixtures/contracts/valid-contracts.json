@@ -52,9 +52,27 @@
     "provider":{"id":"example","version":"1.0.0"},
     "theme":{"id":"sakura-glass","source":"preset"},
     "phases":{"qualification":"passed","restore":"passed","repeatedRestore":"passed","delivery":"passed"},
-    "results":{"technical":[],"visual":[],"interaction":[],"contrast":[]},
+    "results":{
+      "technical":[
+        {"phase":"final-apply","check":"applied","passed":true,"evidence":"final-apply.json"},
+        {"phase":"final-verify","check":"full-matrix","passed":true,"evidence":"final-verify.json"},
+        {"phase":"final-active","check":"theme-active","passed":true,"evidence":"final-active.json"}
+      ],
+      "visual":[
+        {"phase":"qualification","page":"welcome","passed":true,"screenshot":"qualification-welcome.png"},
+        {"phase":"final","page":"welcome","passed":true,"screenshot":"final-welcome.png"}
+      ],
+      "interaction":[
+        {"phase":"qualification","check":"input-cleared","passed":true,"evidence":"qualification-interaction.json"},
+        {"phase":"final","check":"input-cleared","passed":true,"evidence":"final-interaction.json"}
+      ],
+      "contrast":[
+        {"phase":"qualification","page":"conversation","ratio":7,"threshold":4.5,"passed":true,"evidence":"qualification-contrast.json"},
+        {"phase":"final","page":"conversation","ratio":7,"threshold":4.5,"passed":true,"evidence":"final-contrast.json"}
+      ]
+    },
     "attempts":[],
-    "receipts":{"apply":"apply.json","restore":"restore.json","finalApply":"final.json"},
+    "receipts":{"apply":"apply.json","restore":"restore.json","repeatedRestore":"repeated-restore.json","finalApply":"final-apply.json","finalVerify":"final-verify.json"},
     "finalStatus":"passed-and-active",
     "knownBoundaries":[]
   }
