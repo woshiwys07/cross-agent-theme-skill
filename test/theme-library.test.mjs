@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import test from "node:test";
 
-import { listThemePacks, loadThemePack } from "../src/theme-library.mjs";
+import {
+  listThemePacks,
+  loadThemePack,
+  resolveTrustedThemeAsset,
+} from "../src/theme-library.mjs";
 
 const ids = [
   "amber-study", "celadon-coast", "cloud-paper", "deep-sea-glow", "forest-tea",
@@ -58,6 +63,18 @@ test("resolves Chinese names and validates ThemeBrief", async () => {
 
 test("does not resolve hidden legacy ids as canonical packs", async () => {
   await assert.rejects(() => loadThemePack("sakura"), (error) => error.code === "THEME_PACK_NOT_FOUND");
+});
+
+test("rejects canonical asset paths that escape their trusted pack root", () => {
+  const root = resolve("assets", "presets", "sakura-glass");
+  assert.throws(
+    () => resolveTrustedThemeAsset(root, "../cloud-paper/hero.png"),
+    (error) => error?.code === "THEME_PACK_ASSET_OUTSIDE_ROOT",
+  );
+  assert.throws(
+    () => resolveTrustedThemeAsset(root, root),
+    (error) => error?.code === "THEME_PACK_ASSET_OUTSIDE_ROOT",
+  );
 });
 
 test("ships five light and five dark accessible theme briefs", async () => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -10,6 +11,72 @@ import {
 } from "../src/contracts.mjs";
 
 const fixtures = new URL("./fixtures/contracts/valid-contracts.json", import.meta.url);
+const acceptancePages = [
+  "welcome", "conversation", "long-conversation", "table", "code", "quote", "menu",
+  "modal", "settings",
+];
+const acceptanceContrast = [["body-text", 4.5], ["large-text", 3], ["non-text", 3]];
+const acceptanceInteractions = [
+  "input-not-sent", "input-cleared", "focus-ring", "vertical-scroll",
+  "horizontal-overflow", "menu", "modal", "settings-navigation",
+];
+const acceptanceTechnical = [
+  ["qualification", "compatible"], ["qualification", "installed"],
+  ["qualification", "theme-id"], ["qualification", "style-present"],
+  ["qualification", "missing-empty"], ["qualification", "warnings-clear"],
+  ["qualification", "no-horizontal-overflow"], ["restore", "original-restored"],
+  ["restore", "renderer-restored"], ["repeated-restore", "idempotent-restored"],
+  ["repeated-restore", "renderer-restored"], ["final-apply", "applied"],
+  ["final-verify", "full-matrix"], ["final-active", "theme-active"],
+];
+
+function artifact(path, mediaType) {
+  return {
+    path,
+    sha256: createHash("sha256").update(path).digest("hex"),
+    ...(mediaType ? { mediaType } : {}),
+  };
+}
+
+function activeAcceptanceReport() {
+  return {
+    schemaVersion: 1,
+    target: { software: "Example", os: "Windows 11", version: "1.0.0" },
+    provider: { id: "example", version: "1.0.0" },
+    theme: { id: "sakura-glass", source: "preset" },
+    phases: { qualification: "passed", restore: "passed", repeatedRestore: "passed", delivery: "passed" },
+    results: {
+      technical: acceptanceTechnical.map(([phase, check]) => ({
+        phase, check, passed: true, evidence: artifact(`${phase}-${check}.json`),
+      })),
+      visual: ["qualification", "final"].flatMap((phase) => acceptancePages.map((page) => ({
+        phase, page, passed: true, screenshot: artifact(`${phase}-${page}.png`, "image/png"),
+      }))),
+      interaction: ["qualification", "final"].flatMap((phase) => (
+        acceptanceInteractions.map((check) => ({
+          phase, check, passed: true, evidence: artifact(`${phase}-${check}.json`),
+        }))
+      )),
+      contrast: ["qualification", "final"].flatMap((phase) => (
+        acceptancePages.flatMap((page) => acceptanceContrast.map(([category, threshold]) => ({
+      phase, page, category, ratio: threshold + 1, threshold, passed: true,
+      evidence: artifact(`${phase}-${page}-${category}.json`),
+        })))
+      )),
+    },
+    attempts: [
+      { type: "qualification-applied", attempt: 1 },
+      { type: "qualification-verified", attempt: 1, passed: true },
+    ],
+    receipts: Object.fromEntries([
+      ["apply", "apply.json"], ["restore", "restore.json"],
+      ["repeatedRestore", "repeated-restore.json"], ["finalApply", "final-apply.json"],
+      ["finalVerify", "final-verify.json"],
+    ].map(([key, path]) => [key, artifact(path)])),
+    finalStatus: "passed-and-active",
+    knownBoundaries: [],
+  };
+}
 
 test("validates all five contract kinds", async () => {
   const values = JSON.parse(await readFile(fixtures, "utf8"));
@@ -35,6 +102,131 @@ test("reports stable paths for missing required fields", () => {
   ]);
 });
 
+test("rejects empty or untyped nested shells in the four planning contracts", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+
+  const theme = structuredClone(values["theme-brief"]);
+  theme.colors.background = "not-a-css-color";
+  theme.appearance.radius = null;
+  theme.assets = { hero: null, texture: null, preview: null };
+  theme.contrast = { text: null, muted: null, control: null, focus: null };
+  theme.source = { type: null };
+  theme.license = { spdx: null, redistribution: null };
+  assert.equal(validateContract("theme-brief", theme).valid, false);
+
+  const research = structuredClone(values["target-research"]);
+  research.target = {};
+  research.officialEntrypoints = [];
+  research.communityProjects = [];
+  research.candidates = [];
+  research.selectedPath = {};
+  research.risks = [];
+  research.stopConditions = [];
+  assert.equal(validateContract("target-research", research).valid, false);
+
+  const targetMap = structuredClone(values["target-map"]);
+  targetMap.renderer = {};
+  for (const surface of Object.values(targetMap.surfaces)) {
+    surface.landmarks = [];
+  }
+  assert.equal(validateContract("target-map", targetMap).valid, false);
+
+  const coverage = structuredClone(values["coverage-contract"]);
+  coverage.contexts = [{ name: "shell", when: {}, required: [], recommended: [] }];
+  assert.equal(validateContract("coverage-contract", coverage).valid, false);
+});
+
+test("requires all canonical coverage contexts or an explicit unsupported boundary", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const valid = values["coverage-contract"];
+
+  const missing = structuredClone(valid);
+  missing.contexts = missing.contexts.slice(0, 1);
+  assert.equal(validateContract("coverage-contract", missing).valid, false);
+
+  const unsupported = structuredClone(valid);
+  unsupported.contexts[0] = {
+    ...unsupported.contexts[0], status: "unsupported", required: [],
+  };
+  assert.equal(validateContract("coverage-contract", unsupported).valid, false);
+  unsupported.contexts[0].boundary = "Native title bar is outside the renderer.";
+  assert.equal(validateContract("coverage-contract", unsupported).valid, true);
+
+  const crossWired = structuredClone(valid);
+  crossWired.contexts[0].required[0].surface = "sidebar";
+  assert.equal(validateContract("coverage-contract", crossWired).valid, false);
+});
+
+test("binds research selection and paint-stack coverage to explicit evidence", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+
+  const research = structuredClone(values["target-research"]);
+  research.selectedPath.status = "verified";
+  assert.equal(validateContract("target-research", research).valid, false);
+  research.selectedPath.status = research.status;
+  research.selectedPath.evidence = [];
+  assert.equal(validateContract("target-research", research).valid, false);
+
+  const targetMap = structuredClone(values["target-map"]);
+  delete targetMap.paintStack;
+  assert.equal(validateContract("target-map", targetMap).valid, false);
+  targetMap.paintStack = {
+    root: { landmarks: ["#root"] },
+    background: { landmarks: ["body"], strategy: "fixed-canvas" },
+    coverage: { status: "complete", surfaces: ["shell"] },
+    stackingContexts: [],
+  };
+  assert.equal(validateContract("target-map", targetMap).valid, false);
+});
+
+test("checks declared ThemeBrief contrast against the actual surface colors", async () => {
+  const values = JSON.parse(await readFile(fixtures, "utf8"));
+  const theme = structuredClone(values["theme-brief"]);
+  theme.colors.accent = theme.colors.surface;
+  theme.contrast.control = 99;
+  theme.contrast.focus = 99;
+
+  const result = validateContract("theme-brief", theme);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === "THEME_BRIEF_CONTRAST_INVALID"));
+
+  const unevaluatedShorthand = structuredClone(values["theme-brief"]);
+  unevaluatedShorthand.colors.surface = "#fff";
+  unevaluatedShorthand.colors.text = "#fff";
+  assert.equal(validateContract("theme-brief", unevaluatedShorthand).valid, false);
+
+  const mixedSource = structuredClone(values["theme-brief"]);
+  mixedSource.source.imagePath = "private-reference.png";
+  mixedSource.source.regenerationRequired = true;
+  assert.equal(validateContract("theme-brief", mixedSource).valid, false);
+});
+
+test("requires typed unique hashed evidence and the full contrast page matrix", async () => {
+  const active = activeAcceptanceReport();
+  assert.deepEqual(validateContract("acceptance-report", active), { valid: true, errors: [] });
+
+  const sameVisualPath = structuredClone(active);
+  for (const item of sameVisualPath.results.visual) item.screenshot.path = "same.png";
+  assert.equal(validateContract("acceptance-report", sameVisualPath).valid, false);
+
+  const sameVisualHash = structuredClone(active);
+  for (const item of sameVisualHash.results.visual) item.screenshot.sha256 = "a".repeat(64);
+  assert.equal(validateContract("acceptance-report", sameVisualHash).valid, false);
+
+  const sameReceipt = structuredClone(active);
+  for (const item of Object.values(sameReceipt.receipts)) {
+    item.path = "same.json";
+    item.sha256 = "b".repeat(64);
+  }
+  assert.equal(validateContract("acceptance-report", sameReceipt).valid, false);
+
+  const missingContrast = structuredClone(active);
+  missingContrast.results.contrast = missingContrast.results.contrast.filter((item) => !(
+    item.phase === "final" && item.page === "settings" && item.category === "non-text"
+  ));
+  assert.equal(validateContract("acceptance-report", missingContrast).valid, false);
+});
+
 test("rejects unsupported final status", () => {
   const value = {
     schemaVersion: 1,
@@ -47,8 +239,7 @@ test("rejects unsupported final status", () => {
 });
 
 test("requires typed qualification final restore and active acceptance evidence", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const valid = values["acceptance-report"];
+  const valid = activeAcceptanceReport();
   assert.deepEqual(validateContract("acceptance-report", valid), { valid: true, errors: [] });
 
   const missingQualification = structuredClone(valid);
@@ -101,8 +292,7 @@ test("requires typed qualification final restore and active acceptance evidence"
 });
 
 test("binds evidence phases attempts and receipts to each acceptance terminal", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const active = values["acceptance-report"];
+  const active = activeAcceptanceReport();
 
   const blocked = structuredClone(active);
   blocked.finalStatus = "blocked-before-mutation";
@@ -127,21 +317,20 @@ test("binds evidence phases attempts and receipts to each acceptance terminal", 
     { type: "qualification-verified", attempt: 1, passed: false },
   ];
   restored.results.technical = [
-    { phase: "restore", check: "original-restored", passed: true, evidence: "original.json" },
-    { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer.json" },
+    { phase: "restore", check: "original-restored", passed: true, evidence: artifact("original.json") },
+    { phase: "restore", check: "renderer-restored", passed: true, evidence: artifact("renderer.json") },
   ];
-  restored.receipts = { apply: "apply.json", restore: "restore.json" };
+  restored.receipts = { apply: artifact("apply.json"), restore: artifact("restore.json") };
   assert.deepEqual(validateContract("acceptance-report", restored), { valid: true, errors: [] });
 
   restored.results.technical.push(
-    { phase: "final-active", check: "theme-active", passed: true, evidence: "active.json" },
+    { phase: "final-active", check: "theme-active", passed: true, evidence: artifact("active.json") },
   );
   assert.equal(validateContract("acceptance-report", restored).valid, false);
 });
 
 test("rejects semantic-key duplicate padding across every active evidence matrix", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const active = values["acceptance-report"];
+  const active = activeAcceptanceReport();
   const cases = [
     ["visual", (value) => {
       value.results.visual = [
@@ -192,8 +381,7 @@ test("rejects semantic-key duplicate padding across every active evidence matrix
 });
 
 test("rejects contradictory or duplicate restored evidence", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const blocked = structuredClone(values["acceptance-report"]);
+  const blocked = activeAcceptanceReport();
   blocked.finalStatus = "restored-after-failure";
   blocked.phases = {
     qualification: "not-passed", restore: "passed", repeatedRestore: "not-run",
@@ -220,8 +408,7 @@ test("rejects contradictory or duplicate restored evidence", async () => {
 });
 
 test("requires strict continuous applied verified attempt pairs for every terminal", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const active = values["acceptance-report"];
+  const active = activeAcceptanceReport();
   const invalidActiveAttempts = [
     [{ type: "qualification-verified", attempt: 1, passed: true }],
     [{ type: "qualification-applied", attempt: 1 }],
@@ -269,8 +456,7 @@ test("requires strict continuous applied verified attempt pairs for every termin
 });
 
 test("requires nonblank acceptance identities and boundaries", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const active = values["acceptance-report"];
+  const active = activeAcceptanceReport();
   for (const field of ["target", "provider", "theme"]) {
     const value = structuredClone(active);
     value[field] = {};
@@ -283,8 +469,7 @@ test("requires nonblank acceptance identities and boundaries", async () => {
 });
 
 test("rejects Unicode format-only acceptance strings without rejecting real text", async () => {
-  const values = JSON.parse(await readFile(fixtures, "utf8"));
-  const active = values["acceptance-report"];
+  const active = activeAcceptanceReport();
   const formatOnlyCases = [
     ["target software", (value) => { value.target.software = "\u200B"; }],
     ["provider id", (value) => { value.provider.id = "\u200B"; }],
@@ -304,8 +489,8 @@ test("rejects Unicode format-only acceptance strings without rejecting real text
   realText.provider.id = "提供方-1";
   realText.theme.source = "主题库";
   realText.knownBoundaries = ["Windows 原生标题栏"];
-  realText.receipts.apply = "证据/apply.json";
-  realText.results.technical[0].evidence = "证据/compatible.json";
+  realText.receipts.apply.path = "证据/apply.json";
+  realText.results.technical[0].evidence.path = "证据/compatible.json";
   assert.deepEqual(validateContract("acceptance-report", realText), { valid: true, errors: [] });
 });
 

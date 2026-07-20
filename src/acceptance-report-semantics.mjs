@@ -35,7 +35,7 @@ const RESULT_KEYS = {
   technical: (item) => `${item?.phase}:${item?.check}`,
   visual: (item) => `${item?.phase}:${item?.page}`,
   interaction: (item) => `${item?.phase}:${item?.check}`,
-  contrast: (item) => `${item?.phase}:${item?.category}`,
+  contrast: (item) => `${item?.phase}:${item?.page}:${item?.category}`,
 };
 
 function issue(code, path, message) {
@@ -59,7 +59,9 @@ function expectedActiveKeys(kind) {
     ));
   }
   return ["qualification", "final"].flatMap((phase) => (
-    [...CONTRAST_RULES.keys()].map((category) => `${phase}:${category}`)
+    PAGES.flatMap((page) => (
+      [...CONTRAST_RULES.keys()].map((category) => `${phase}:${page}:${category}`)
+    ))
   ));
 }
 
@@ -157,11 +159,15 @@ function validatePassedResults(report, errors) {
         ));
       }
       const evidence = kind === "visual" ? item?.screenshot : item?.evidence;
-      if (!isNonblank(evidence)) {
+      if (
+        !evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
+        !isNonblank(evidence.path) || !/^[0-9a-f]{64}$/.test(evidence.sha256 ?? "") ||
+        (kind === "visual" && !["image/png", "image/jpeg", "image/webp"].includes(evidence.mediaType))
+      ) {
         errors.push(issue(
           "ACCEPTANCE_EVIDENCE_INVALID",
           `$.results.${kind}[${index}].${kind === "visual" ? "screenshot" : "evidence"}`,
-          "验收证据必须包含 Unicode 空白和格式字符之外的内容。",
+          "验收证据必须包含非空 path、SHA-256；视觉证据还必须包含图片 mediaType。",
         ));
       }
     });
@@ -249,12 +255,55 @@ function validateReceipts(report, expected, errors) {
   const wanted = [...expected].sort();
   if (
     actual.join(",") !== wanted.join(",") ||
-    wanted.some((key) => !isNonblank(receipts[key]))
+    wanted.some((key) => (
+      !receipts[key] || typeof receipts[key] !== "object" || Array.isArray(receipts[key]) ||
+      !isNonblank(receipts[key].path) || !/^[0-9a-f]{64}$/.test(receipts[key].sha256 ?? "")
+    ))
   ) {
     errors.push(issue(
       "ACCEPTANCE_RECEIPTS_INVALID", "$.receipts",
       `receipts 必须精确包含 ${wanted.join(", ")}。`,
     ));
+  }
+}
+
+function validateArtifactUniqueness(report, errors) {
+  const groups = [];
+  for (const kind of Object.keys(RESULT_KEYS)) {
+    const items = report?.results?.[kind];
+    if (!Array.isArray(items)) continue;
+    groups.push({
+      path: `$.results.${kind}`,
+      artifacts: items.map((item) => kind === "visual" ? item?.screenshot : item?.evidence),
+    });
+  }
+  if (report?.receipts && typeof report.receipts === "object" && !Array.isArray(report.receipts)) {
+    groups.push({ path: "$.receipts", artifacts: Object.values(report.receipts) });
+  }
+  for (const group of groups) {
+    const paths = new Set();
+    const hashes = new Set();
+    group.artifacts.forEach((artifact, index) => {
+      if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) return;
+      if (isNonblank(artifact.path)) {
+        if (paths.has(artifact.path)) {
+          errors.push(issue(
+            "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${group.path}[${index}].path`,
+            "每个语义证据必须使用独立 artifact path。",
+          ));
+        }
+        paths.add(artifact.path);
+      }
+      if (/^[0-9a-f]{64}$/.test(artifact.sha256 ?? "")) {
+        if (hashes.has(artifact.sha256)) {
+          errors.push(issue(
+            "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE", `${group.path}[${index}].sha256`,
+            "每个语义证据必须使用独立 SHA-256 声明。",
+          ));
+        }
+        hashes.add(artifact.sha256);
+      }
+    });
   }
 }
 
@@ -296,6 +345,7 @@ export function validateAcceptanceReportSemantics(report) {
   const errors = [];
   validateIdentity(report, errors);
   validateUniqueResultKeys(report, errors);
+  validateArtifactUniqueness(report, errors);
   validateAttempts(report, errors);
   if (report?.finalStatus === "passed-and-active") validateActive(report, errors);
   if (report?.finalStatus === "restored-after-failure") validateRestored(report, errors);

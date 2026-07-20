@@ -47,7 +47,7 @@ async function runCli(...files) {
   }
 }
 
-test("ships exactly ten deterministic agent behavior scenarios", async () => {
+test("ships exactly ten deterministic trace conformance fixtures", async () => {
   const { files, scenarios } = await loadScenarios();
   assert.deepEqual(files, Object.keys(prompts).map((id) => `${id}.json`).sort());
   assert.equal(files.length, 10);

@@ -1,13 +1,68 @@
 {
-  "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "$id":"https://cross-agent-theme.local/contracts/target-research.schema.json",
-  "title":"TargetResearch","type":"object","additionalProperties":false,
-  "required":["schemaVersion","target","officialEntrypoints","communityProjects","candidates","selectedPath","risks","stopConditions","status"],
-  "properties":{
-    "schemaVersion":{"const":1},"target":{"type":"object"},
-    "officialEntrypoints":{"type":"array"},"communityProjects":{"type":"array"},
-    "candidates":{"type":"array"},"selectedPath":{"type":"object"},
-    "risks":{"type":"array"},"stopConditions":{"type":"array"},
-    "status":{"enum":["verified","experimental","research-required"]}
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cross-agent-theme.local/contracts/target-research.schema.json",
+  "title": "TargetResearch",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "target", "officialEntrypoints", "communityProjects", "candidates", "selectedPath", "risks", "stopConditions", "status"],
+  "$defs": {
+    "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
+    "evidence": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "url", "status", "license", "versionEvidence", "evidence"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonBlank" },
+        "url": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+        "status": { "enum": ["available", "unavailable", "unknown"] },
+        "license": { "$ref": "#/$defs/nonBlank" },
+        "versionEvidence": { "$ref": "#/$defs/nonBlank" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "candidate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["provider", "source", "status", "successLikelihood", "reason", "versionEvidence", "license", "permissions", "rollback", "evidence"],
+      "properties": {
+        "provider": { "$ref": "#/$defs/nonBlank" },
+        "source": { "enum": ["official", "community", "mature-provider", "research"] },
+        "status": { "enum": ["verified", "experimental", "research-required"] },
+        "successLikelihood": { "enum": ["high", "medium", "low", "unknown"] },
+        "reason": { "$ref": "#/$defs/nonBlank" },
+        "versionEvidence": { "$ref": "#/$defs/nonBlank" },
+        "license": { "$ref": "#/$defs/nonBlank" },
+        "permissions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+        "rollback": { "$ref": "#/$defs/nonBlank" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["software", "os", "version", "installType"],
+      "properties": {
+        "software": { "$ref": "#/$defs/nonBlank" }, "os": { "$ref": "#/$defs/nonBlank" },
+        "version": { "$ref": "#/$defs/nonBlank" }, "build": { "$ref": "#/$defs/nonBlank" },
+        "installType": { "enum": ["user", "system", "portable", "unknown"] }
+      }
+    },
+    "officialEntrypoints": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "communityProjects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "candidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/candidate" } },
+    "selectedPath": {
+      "type": "object", "additionalProperties": false,
+      "required": ["provider", "status", "reason", "evidence"],
+      "properties": {
+        "provider": { "$ref": "#/$defs/nonBlank" },
+        "status": { "enum": ["verified", "experimental", "research-required"] },
+        "reason": { "$ref": "#/$defs/nonBlank" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "risks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+    "stopConditions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonBlank" } },
+    "status": { "enum": ["verified", "experimental", "research-required"] }
   }
 }

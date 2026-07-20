@@ -23,7 +23,7 @@
 
 ## 仓库十个场景
 
-以下场景来自 `test/agent-scenarios/*.json`，用于检查决策协议，不代表对同名软件执行实机修改。
+以下十项是 deterministic trace conformance fixtures，来自 `test/agent-scenarios/*.json`，只检查确定性的协议 trace，不运行真实 Agent，也不代表对同名软件执行实机修改。本仓库没有宿主 runner；真实 Agent E2E 是明确边界，不能用 fixture 伪造或替代。
 
 | 场景 id | 应采用的诊断/决策 | 合法结论 |
 |---|---|---|

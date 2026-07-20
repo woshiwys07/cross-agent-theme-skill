@@ -11,7 +11,21 @@
   ],
   "$defs": {
     "nonBlank": { "type": "string", "minLength": 1, "pattern": "[^\\s\\p{Cf}]" },
-    "evidencePath": { "$ref": "#/$defs/nonBlank" },
+    "evidencePath": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/nonBlank" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "imageEvidence": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256", "mediaType"],
+      "properties": {
+        "path": { "$ref": "#/$defs/nonBlank" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "mediaType": { "enum": ["image/png", "image/jpeg", "image/webp"] }
+      }
+    },
     "technicalEvidence": {
       "type": "object",
       "additionalProperties": false,
@@ -31,7 +45,7 @@
         "phase": { "enum": ["qualification", "final"] },
         "page": { "enum": ["welcome", "conversation", "long-conversation", "table", "code", "quote", "menu", "modal", "settings"] },
         "passed": { "type": "boolean" },
-        "screenshot": { "$ref": "#/$defs/evidencePath" }
+        "screenshot": { "$ref": "#/$defs/imageEvidence" }
       }
     },
     "interactionEvidence": {
@@ -75,6 +89,7 @@
     "schemaVersion": { "const": 1 },
     "target": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["software", "os", "version"],
       "properties": {
         "software": { "$ref": "#/$defs/nonBlank" },
@@ -84,6 +99,7 @@
     },
     "provider": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["id", "version"],
       "properties": {
         "id": { "$ref": "#/$defs/nonBlank" },
@@ -92,6 +108,7 @@
     },
     "theme": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["id", "source"],
       "properties": {
         "id": { "$ref": "#/$defs/nonBlank" },
@@ -191,14 +208,14 @@
                 ]
               },
               "contrast": {
-                "minItems": 6, "maxItems": 6, "uniqueItems": true,
+                "minItems": 54, "maxItems": 54, "uniqueItems": true,
                 "items": { "allOf": [{ "$ref": "#/$defs/contrastEvidence" }, { "properties": { "passed": { "const": true } } }] },
                 "allOf": [
-                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 3 },
-                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "final" } } }, "minContains": 3 },
-                  { "contains": { "required": ["category"], "properties": { "category": { "const": "body-text" } } }, "minContains": 2 },
-                  { "contains": { "required": ["category"], "properties": { "category": { "const": "large-text" } } }, "minContains": 2 },
-                  { "contains": { "required": ["category"], "properties": { "category": { "const": "non-text" } } }, "minContains": 2 }
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "qualification" } } }, "minContains": 27 },
+                  { "contains": { "required": ["phase"], "properties": { "phase": { "const": "final" } } }, "minContains": 27 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "body-text" } } }, "minContains": 18 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "large-text" } } }, "minContains": 18 },
+                  { "contains": { "required": ["category"], "properties": { "category": { "const": "non-text" } } }, "minContains": 18 }
                 ]
               }
             }

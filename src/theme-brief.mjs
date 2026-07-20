@@ -40,6 +40,47 @@ function contrastRatio(foreground, background) {
   return Number(((Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)).toFixed(2));
 }
 
+function accessibleColor(candidate, surface, minimum) {
+  if (contrastRatio(candidate, surface) >= minimum) return candidate;
+  const fallback = ["#000000", "#FFFFFF"]
+    .map((color) => ({ color, ratio: contrastRatio(color, surface) }))
+    .sort((left, right) => right.ratio - left.ratio)[0];
+  if (fallback.ratio < minimum) {
+    throw new ThemeSkillError(
+      "THEME_CONTRAST_UNSAFE",
+      `无法为 ${surface} 生成至少 ${minimum}:1 的安全颜色。`,
+    );
+  }
+  return fallback.color;
+}
+
+function makeImageColorsAccessible(value) {
+  const colors = { ...value.colors };
+  colors.text = accessibleColor(colors.text, colors.surface, 4.5);
+  colors.muted = accessibleColor(colors.muted, colors.surface, 4.5);
+  colors.accent = accessibleColor(colors.accent, colors.surface, 3);
+  return { ...value, colors };
+}
+
+function assertBriefContrast(brief) {
+  const checks = [
+    ["text", brief.colors.text, 4.5],
+    ["muted", brief.colors.muted, 4.5],
+    ["control", brief.colors.accent, 3],
+    ["focus", brief.colors.accent, 3],
+  ];
+  for (const [name, color, minimum] of checks) {
+    if (contrastRatio(color, brief.colors.surface) < minimum) {
+      throw new ThemeSkillError(
+        "THEME_CONTRAST_UNSAFE",
+        `${name} 与 surface 的对比度低于 ${minimum}:1。`,
+        { name, color, surface: brief.colors.surface, minimum },
+      );
+    }
+  }
+  return brief;
+}
+
 function completeBrief(value) {
   const control = contrastRatio(value.colors.accent, value.colors.surface);
   return {
@@ -234,8 +275,8 @@ function imageColors(palette) {
 export async function createThemeBrief({ preset, description, imagePath } = {}) {
   if (imagePath) {
     const palette = await extractPalette(imagePath);
-    const derived = imageColors(palette);
-    return completeBrief({
+    const derived = makeImageColorsAccessible(imageColors(palette));
+    return assertBriefContrast(completeBrief({
       id: `image-${palette[0].slice(1).toLocaleLowerCase()}`,
       displayName: description?.trim() || "参考图主题",
       description: description?.trim() || "从本地参考图提取的配色",
@@ -243,7 +284,7 @@ export async function createThemeBrief({ preset, description, imagePath } = {}) 
       source: { type: "image", imagePath, palette, regenerationRequired: true },
       license: { spdx: "NOASSERTION", redistribution: false },
       assets: { hero: null, texture: null, preview: null },
-    });
+    }));
   }
 
   const selected = preset
@@ -259,7 +300,7 @@ export async function createThemeBrief({ preset, description, imagePath } = {}) 
     );
   }
 
-  return completeBrief({
+  return assertBriefContrast(completeBrief({
     ...selected,
     id: selected.id,
     displayName: selected.displayName,
@@ -267,5 +308,5 @@ export async function createThemeBrief({ preset, description, imagePath } = {}) 
     mode: selected.mode,
     colors: { ...selected.colors },
     source: { type: preset ? "preset" : "description", preset: selected.id },
-  });
+  }));
 }

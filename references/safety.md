@@ -17,7 +17,7 @@
 ## 隐私证据与截图
 
 - DOM/控件证据落盘前调用 `sanitizeEvidence()`；它只保留允许的结构字段，不得把原始文本、表单值、链接、媒体源、accessible name、绝对路径或身份信息提交到仓库。
-- 截图只能写入本次 Agent 独占、受信任且不会被其他进程替换的临时目录。`removeTransientScreenshots()` 只接收明确文件列表，不接收目录、glob、递归枚举、符号链接或 junction。
+- 截图只能写入本次 Agent 独占、受信任且不会被其他进程替换的临时目录。调用 `removeTransientScreenshots(files, { trustedRoot })` 时必须显式传入该临时目录作为 `trustedRoot`；函数只接收根目录内的明确图片文件列表，不接收根目录本身、外部路径、其他扩展名、glob、递归枚举、符号链接或 junction。所有目标完成两遍校验后才允许删除，避免部分删除。
 - 截图默认删除：验收结束调用清理函数且不设置 `retainApproved:true`。只有用户明确批准保留时才可保留脱敏副本；不得把真实聊天截图、receipt、日志或 AcceptanceReport 提交到公共仓库。
 
 ## 输入与外部动作禁令

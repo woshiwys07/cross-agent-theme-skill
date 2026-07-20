@@ -13,6 +13,7 @@ import {
   listPresets,
   loadPreset,
 } from "./theme-brief.mjs";
+import { resolveThemePackAssets } from "./theme-library.mjs";
 import { createWorkBuddyThemeProject } from "./theme-project.mjs";
 import { createTraeThemeProject } from "./trae-theme-project.mjs";
 import { createTraeWorkThemeProject } from "./traework-theme-project.mjs";
@@ -24,6 +25,7 @@ const VALUE_FLAGS = new Set([
   "preset",
   "description",
   "image",
+  "hero-image",
   "texture",
   "output",
   "port",
@@ -93,6 +95,7 @@ const DEFAULT_DEPENDENCIES = {
   loadRegistry,
   resolveSoftware,
   createThemeBrief,
+  resolveThemePackAssets,
   createWorkBuddyThemeProject,
   createTraeThemeProject,
   createTraeWorkThemeProject,
@@ -123,6 +126,11 @@ function numericFlag(flags, name) {
   return value;
 }
 
+function localPathKey(filename) {
+  const absolute = resolve(filename);
+  return process.platform === "win32" ? absolute.toLocaleLowerCase() : absolute;
+}
+
 async function resolveTarget(dependencies, softwareQuery, preferredProviderId = null) {
   const registry = await dependencies.loadRegistry(dependencies.registryUrl);
   const software = dependencies.resolveSoftware(registry, softwareQuery);
@@ -149,10 +157,10 @@ async function resolveTarget(dependencies, softwareQuery, preferredProviderId = 
 
 function themeInput(flags) {
   if (flags.preset) {
-    if (flags.description) {
+    if (flags.description || flags.image) {
       throw new ThemeSkillError(
         "THEME_SOURCE_CONFLICT",
-        "--preset 不能与 --description 同时使用。",
+        "--preset 不能与 --description 或 --image 同时作为主题来源。",
       );
     }
     return { preset: flags.preset };
@@ -220,6 +228,31 @@ export async function runCli(argv, suppliedDependencies = {}) {
         );
       }
       const brief = await dependencies.createThemeBrief(themeInput(flags));
+      let packAssets = null;
+      if (brief.source?.preset) {
+        try {
+          packAssets = await dependencies.resolveThemePackAssets(brief.source.preset);
+        } catch (error) {
+          if (error.code !== "THEME_PACK_NOT_FOUND") throw error;
+        }
+      }
+      const heroImage = flags["hero-image"] ?? packAssets?.hero ?? null;
+      const textureImage = flags.texture ?? packAssets?.texture ?? null;
+      if (brief.source?.type === "image" && brief.source.regenerationRequired === true) {
+        const referenceImage = brief.source.imagePath ?? flags.image;
+        if (!heroImage) {
+          throw new ThemeSkillError(
+            "REFERENCE_IMAGE_REGENERATION_REQUIRED",
+            "参考图只能用于提取视觉语言；请先生成安全最终 hero，再通过 --hero-image 传入。",
+          );
+        }
+        if (referenceImage && localPathKey(heroImage) === localPathKey(referenceImage)) {
+          throw new ThemeSkillError(
+            "REFERENCE_IMAGE_DIRECT_USE_UNSUPPORTED",
+            "本版本不支持把参考原图直接作为最终 hero。",
+          );
+        }
+      }
       const outputDirectory = resolve(
         flags.output ?? join(dependencies.runtimeRoot, "themes", brief.id),
       );
@@ -230,8 +263,8 @@ export async function runCli(argv, suppliedDependencies = {}) {
         project = await dependencies.createWorkBuddyThemeProject({
           brief,
           outputDir: outputDirectory,
-          heroImage: flags.image ?? null,
-          textureImage: flags.texture ?? null,
+          heroImage,
+          textureImage,
         });
         themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
         prepared = await provider.prepare({
@@ -243,8 +276,8 @@ export async function runCli(argv, suppliedDependencies = {}) {
         project = await dependencies.createTraeWorkThemeProject({
           brief,
           outputDir: outputDirectory,
-          heroImage: flags.image ?? null,
-          textureImage: flags.texture ?? null,
+          heroImage,
+          textureImage,
         });
         themeFile = join(outputDirectory, `${brief.id}.codedrobe-theme`);
         prepared = await provider.prepare({

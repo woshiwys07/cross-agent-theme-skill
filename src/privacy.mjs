@@ -1,5 +1,5 @@
 import { lstat, realpath, unlink } from "node:fs/promises";
-import { join, parse, resolve, sep } from "node:path";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { ThemeSkillError } from "./errors.mjs";
 
@@ -68,6 +68,7 @@ const SAFE_CONTAINER_KEYS = new Set([
 ]);
 
 const GLOB_PATTERN = /[*?[\]{}]/;
+const SCREENSHOT_EXTENSIONS = new Set([".png", ".webp", ".jpg", ".jpeg"]);
 
 function normalizedKey(key) {
   return key.replace(/[-_]/g, "").toLowerCase();
@@ -132,7 +133,40 @@ function pathKey(filename) {
   return process.platform === "win32" ? absolute.toLowerCase() : absolute;
 }
 
-function validatePathEntries(paths) {
+function isOutside(root, filename) {
+  const path = relative(root, filename);
+  return path === "" || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path);
+}
+
+async function validateTrustedRoot(value) {
+  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) {
+    throw screenshotError(
+      "SCREENSHOT_TRUSTED_ROOT_REQUIRED",
+      "清理瞬时截图必须显式提供 Agent 独占的 trustedRoot。",
+      { trustedRoot: value },
+    );
+  }
+  const absolute = resolve(value);
+  const details = await safeLstat(absolute);
+  if (!details || details.isSymbolicLink() || !details.isDirectory()) {
+    throw screenshotError(
+      "SCREENSHOT_TRUSTED_ROOT_INVALID",
+      "trustedRoot 必须是已存在的普通目录，不能是符号链接或 junction。",
+      { trustedRoot: value },
+    );
+  }
+  const canonical = await realpath(absolute);
+  if (pathKey(canonical) !== pathKey(absolute)) {
+    throw screenshotError(
+      "SCREENSHOT_TRUSTED_ROOT_INVALID",
+      "trustedRoot 的路径链不得经过符号链接、junction 或 reparse point。",
+      { trustedRoot: value, canonical },
+    );
+  }
+  return { absolute, canonical };
+}
+
+function validatePathEntries(paths, trustedRoot) {
   if (!Array.isArray(paths)) {
     throw screenshotError("SCREENSHOT_PATHS_INVALID", "瞬时截图路径必须是数组。", { paths });
   }
@@ -152,6 +186,21 @@ function validatePathEntries(paths) {
       );
     }
     const absolute = resolve(original);
+    if (isOutside(trustedRoot.absolute, absolute)) {
+      throw screenshotError(
+        "SCREENSHOT_PATH_OUTSIDE_ROOT",
+        "瞬时截图必须严格位于显式 trustedRoot 内。",
+        { path: original, trustedRoot: trustedRoot.absolute },
+      );
+    }
+    const extension = extname(absolute).toLocaleLowerCase();
+    if (!SCREENSHOT_EXTENSIONS.has(extension)) {
+      throw screenshotError(
+        "SCREENSHOT_EXTENSION_UNSUPPORTED",
+        "瞬时截图清理只接受 PNG、WebP 或 JPEG 图片。",
+        { path: original, extension },
+      );
+    }
     const key = pathKey(absolute);
     if (!seen.has(key)) {
       seen.add(key);
@@ -170,10 +219,9 @@ async function safeLstat(filename) {
   }
 }
 
-async function assertOrdinaryParent(filename) {
-  const root = parse(filename).root;
-  const parts = filename.slice(root.length).split(sep).filter(Boolean);
-  let current = root;
+async function assertOrdinaryParent(filename, trustedRoot) {
+  const parts = relative(trustedRoot.absolute, filename).split(sep).filter(Boolean);
+  let current = trustedRoot.absolute;
   for (const part of parts.slice(0, -1)) {
     current = join(current, part);
     const details = await safeLstat(current);
@@ -193,7 +241,10 @@ async function assertOrdinaryParent(filename) {
       );
     }
     const canonical = await realpath(current);
-    if (pathKey(canonical) !== pathKey(current)) {
+    if (
+      pathKey(canonical) !== pathKey(current) ||
+      isOutside(trustedRoot.canonical, canonical)
+    ) {
       throw screenshotError(
         "SCREENSHOT_PATH_REPARSE",
         "瞬时截图路径的父级不得重定向到其他位置。",
@@ -204,8 +255,8 @@ async function assertOrdinaryParent(filename) {
   return true;
 }
 
-async function inspectExplicitFile(filename) {
-  if (!await assertOrdinaryParent(filename)) return "missing";
+async function inspectExplicitFile(filename, trustedRoot) {
+  if (!await assertOrdinaryParent(filename, trustedRoot)) return "missing";
   const details = await safeLstat(filename);
   if (!details) return "missing";
   if (details.isSymbolicLink()) {
@@ -222,6 +273,14 @@ async function inspectExplicitFile(filename) {
       { path: filename },
     );
   }
+  const canonical = await realpath(filename);
+  if (pathKey(canonical) !== pathKey(filename) || isOutside(trustedRoot.canonical, canonical)) {
+    throw screenshotError(
+      "SCREENSHOT_PATH_REPARSE",
+      "瞬时截图文件不得通过重解析点离开 trustedRoot。",
+      { path: filename, canonical },
+    );
+  }
   return "file";
 }
 
@@ -232,17 +291,24 @@ async function inspectExplicitFile(filename) {
  * 因此调用期间必须确保不受信任进程不能并发替换目标或其父目录。
  */
 export async function removeTransientScreenshots(paths, options = {}) {
-  const entries = validatePathEntries(paths);
-  if (options?.retainApproved === true) return { removed: [], missing: [] };
+  const trustedRoot = await validateTrustedRoot(options?.trustedRoot);
+  const entries = validatePathEntries(paths, trustedRoot);
 
-  const states = [];
-  for (const entry of entries) states.push(await inspectExplicitFile(entry.absolute));
+  const firstStates = [];
+  for (const entry of entries) {
+    firstStates.push(await inspectExplicitFile(entry.absolute, trustedRoot));
+  }
+  const secondStates = [];
+  for (const entry of entries) {
+    secondStates.push(await inspectExplicitFile(entry.absolute, trustedRoot));
+  }
+  if (options?.retainApproved === true) return { removed: [], missing: [] };
 
   const removed = [];
   const missing = [];
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
-    if (states[index] === "missing" || await inspectExplicitFile(entry.absolute) === "missing") {
+    if (firstStates[index] === "missing" || secondStates[index] === "missing") {
       missing.push(entry.original);
       continue;
     }

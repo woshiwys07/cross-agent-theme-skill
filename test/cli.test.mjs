@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { runCli } from "../src/cli.mjs";
 import { createOperationStore } from "../src/receipts.mjs";
+import { createThemeBrief } from "../src/theme-brief.mjs";
+import { resolveThemePackAssets } from "../src/theme-library.mjs";
 
 const presetIds = ["aurora", "cyber", "galaxy", "neon", "sakura", "summer"];
 
@@ -33,6 +35,7 @@ function testDependencies() {
       colors: {},
       source: { type: "preset" },
     }),
+    resolveThemePackAssets: async () => null,
     createWorkBuddyThemeProject: async () => ({
       projectDir: "D:\\theme\\sakura",
       manifestPath: "D:\\theme\\sakura\\theme.json",
@@ -292,13 +295,13 @@ test("prepares a Trae Provider-native VSIX from the shared ThemeBrief", async ()
   );
 });
 
-test("prepares a CodeDrobe traework package from the shared ThemeBrief", async () => {
+test("prepares a CodeDrobe traework package with explicit final assets", async () => {
   const dependencies = codedrobeTraeTestDependencies();
 
   const result = await runCli(
     [
       "prepare", "--software", "trae", "--preset", "sakura",
-      "--image", "D:\\art\\hero.png", "--texture", "D:\\art\\texture.png",
+      "--hero-image", "D:\\art\\hero.png", "--texture", "D:\\art\\texture.png",
       "--output", "D:\\theme\\sakura", "--json",
     ],
     dependencies,
@@ -382,9 +385,10 @@ test("rejects a preset combined with a description", async () => {
   assert.equal(result.value.error.code, "THEME_SOURCE_CONFLICT");
 });
 
-test("passes image and description source inputs through unchanged", async () => {
+test("blocks a reference image until a separately generated final hero is supplied", async () => {
   const dependencies = testDependencies();
   const inputs = [];
+  let projectCalls = 0;
   dependencies.createThemeBrief = async (input) => {
     inputs.push(input);
     return {
@@ -392,31 +396,28 @@ test("passes image and description source inputs through unchanged", async () =>
       displayName: "樱花",
       mode: "light",
       colors: {},
-      source: { type: "image" },
+      source: { type: "image", regenerationRequired: true },
     };
   };
+  dependencies.createWorkBuddyThemeProject = async () => {
+    projectCalls += 1;
+    throw new Error("reference image must not reach the project generator");
+  };
 
-  const commands = [
-    ["--image", "D:\\art\\hero.png"],
-    ["--description", "soft pink blossoms"],
-    ["--image", "D:\\art\\hero.png", "--description", "soft pink blossoms"],
-  ];
-  for (const flags of commands) {
-    const result = await runCli(
-      ["prepare", "--software", "workbuddy", ...flags, "--output", "D:\\theme\\sakura", "--json"],
-      dependencies,
-    );
-    assert.equal(result.exitCode, 0);
-  }
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--image", "D:\\private\\reference.png",
+    "--description", "soft pink blossoms", "--output", "D:\\theme\\sakura", "--json",
+  ], dependencies);
 
-  assert.deepEqual(inputs, [
-    { imagePath: "D:\\art\\hero.png" },
-    { description: "soft pink blossoms" },
-    { imagePath: "D:\\art\\hero.png", description: "soft pink blossoms" },
-  ]);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.value.error.code, "REFERENCE_IMAGE_REGENERATION_REQUIRED");
+  assert.deepEqual(inputs, [{
+    imagePath: "D:\\private\\reference.png", description: "soft pink blossoms",
+  }]);
+  assert.equal(projectCalls, 0);
 });
 
-test("prepares a preset with a separate local hero image", async () => {
+test("passes only an explicit generated hero for a reference-image theme", async () => {
   const dependencies = testDependencies();
   let briefInput = null;
   let projectInput = null;
@@ -425,7 +426,7 @@ test("prepares a preset with a separate local hero image", async () => {
     displayName: "樱花",
     mode: "light",
     colors: {},
-    source: { type: "preset" },
+    source: { type: "image", regenerationRequired: true },
   };
   dependencies.createThemeBrief = async (input) => {
     briefInput = input;
@@ -444,8 +445,8 @@ test("prepares a preset with a separate local hero image", async () => {
     [
       "prepare",
       "--software", "workbuddy",
-      "--preset", "sakura",
-      "--image", "D:\\art\\hero.png",
+      "--image", "D:\\private\\reference.png",
+      "--hero-image", "D:\\generated\\hero.png",
       "--output", "D:\\theme\\sakura",
       "--json",
     ],
@@ -453,9 +454,81 @@ test("prepares a preset with a separate local hero image", async () => {
   );
 
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(briefInput, { preset: "sakura" });
+  assert.deepEqual(briefInput, { imagePath: "D:\\private\\reference.png" });
   assert.equal(projectInput.brief, brief);
-  assert.equal(projectInput.heroImage, "D:\\art\\hero.png");
+  assert.equal(projectInput.heroImage, "D:\\generated\\hero.png");
+  assert.notEqual(projectInput.heroImage, briefInput.imagePath);
+});
+
+test("rejects silently reusing the reference image as the final hero", async () => {
+  const dependencies = testDependencies();
+  dependencies.createThemeBrief = async () => ({
+    id: "reference", displayName: "Reference", mode: "light", colors: {},
+    source: { type: "image", regenerationRequired: true },
+  });
+
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--image", "D:\\private\\reference.png",
+    "--hero-image", "D:\\PRIVATE\\reference.png", "--output", "D:\\theme\\reference",
+    "--json",
+  ], dependencies);
+
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.value.error.code, "REFERENCE_IMAGE_DIRECT_USE_UNSUPPORTED");
+});
+
+test("resolves canonical preset assets inside the trusted pack by default", async () => {
+  const dependencies = testDependencies();
+  let projectInput = null;
+  dependencies.createThemeBrief = createThemeBrief;
+  dependencies.resolveThemePackAssets = resolveThemePackAssets;
+  dependencies.createWorkBuddyThemeProject = async (input) => {
+    projectInput = input;
+    return {
+      projectDir: input.outputDir,
+      manifestPath: join(input.outputDir, "theme.json"),
+      cssPath: join(input.outputDir, "workbuddy.css"),
+    };
+  };
+
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--preset", "sakura-glass",
+    "--output", "D:\\theme\\sakura-glass", "--json",
+  ], dependencies);
+
+  assert.equal(result.exitCode, 0);
+  const packRoot = resolve("assets", "presets", "sakura-glass");
+  for (const filename of [projectInput.heroImage, projectInput.textureImage]) {
+    assert.equal(isAbsolute(filename), true);
+    assert.equal(relative(packRoot, filename).startsWith(".."), false);
+  }
+  assert.equal(projectInput.heroImage, join(packRoot, "hero.png"));
+  assert.equal(projectInput.textureImage, join(packRoot, "texture.png"));
+});
+
+test("lets explicit final assets override canonical pack defaults", async () => {
+  const dependencies = testDependencies();
+  let projectInput = null;
+  dependencies.createThemeBrief = createThemeBrief;
+  dependencies.resolveThemePackAssets = resolveThemePackAssets;
+  dependencies.createWorkBuddyThemeProject = async (input) => {
+    projectInput = input;
+    return {
+      projectDir: input.outputDir,
+      manifestPath: join(input.outputDir, "theme.json"),
+      cssPath: join(input.outputDir, "workbuddy.css"),
+    };
+  };
+
+  const result = await runCli([
+    "prepare", "--software", "workbuddy", "--preset", "sakura-glass",
+    "--hero-image", "D:\\generated\\hero.png", "--texture", "D:\\generated\\texture.png",
+    "--output", "D:\\theme\\sakura-glass", "--json",
+  ], dependencies);
+
+  assert.equal(result.exitCode, 0);
+  assert.equal(projectInput.heroImage, "D:\\generated\\hero.png");
+  assert.equal(projectInput.textureImage, "D:\\generated\\texture.png");
 });
 
 test("forwards a separate texture image without changing the theme source", async () => {

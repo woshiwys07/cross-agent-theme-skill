@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
 import { validateContract } from "../src/contracts.mjs";
+import { listThemePacks } from "../src/theme-library.mjs";
 
 import {
   createThemeBrief,
@@ -143,5 +145,18 @@ test("normalizes preset description and image sources into complete ThemeBrief c
     assert.equal(values[2].license.redistribution, false);
   } finally {
     await rm(image, { force: true });
+  }
+});
+
+test("derives contract-valid accessible colors from every canonical hero reference", async () => {
+  for (const id of await listThemePacks()) {
+    const imagePath = fileURLToPath(new URL(`../assets/presets/${id}/hero.png`, import.meta.url));
+    const brief = await createThemeBrief({ imagePath, description: `${id} reference` });
+    assert.equal(validateContract("theme-brief", brief).valid, true, id);
+    assert.ok(contrastRatio(brief.colors.text, brief.colors.surface) >= 4.5, `${id} text`);
+    assert.ok(contrastRatio(brief.colors.muted, brief.colors.surface) >= 4.5, `${id} muted`);
+    assert.ok(contrastRatio(brief.colors.accent, brief.colors.surface) >= 3, `${id} control`);
+    assert.ok(brief.contrast.control >= 3, `${id} control record`);
+    assert.ok(brief.contrast.focus >= 3, `${id} focus record`);
   }
 });

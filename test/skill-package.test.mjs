@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import yaml from "js-yaml";
 
 const read = (filename) => readFile(new URL(`../${filename}`, import.meta.url), "utf8");
+const execute = promisify(execFile);
 
 test("ships protocol references and labels provider evidence as cases", async () => {
   const required = [
@@ -130,11 +134,19 @@ test("publishes canonical acceptance keys and evidence trust boundaries", async 
 
 test("provides copy-ready prompts for adding themes and target software", async () => {
   const continuation = await read("references/continuation.md");
+  const workflow = await read("references/workflow.md");
 
-  assert.match(continuation, /继续增加一个内置主题/);
+  assert.match(continuation, /固定十套 canonical Theme Pack/);
+  assert.match(continuation, /第十一套.*显式版本.*Registry 策略/);
+  assert.doesNotMatch(continuation, /assets\/presets\/<theme>\.json|继续增加一个内置主题/);
   assert.match(continuation, /继续支持一个新的目标软件/);
   assert.match(continuation, /不要修改现有 WorkBuddy 稳定路径/);
-  assert.match(continuation, /apply.*verify.*restore/is);
+  for (const phase of ["资格", "restore", "repeated restore", "final apply", "final verify"]) {
+    assert.match(continuation, new RegExp(phase, "i"));
+    assert.match(workflow, new RegExp(phase, "i"));
+  }
+  assert.match(workflow, /autonomous-workflow\.md/);
+  assert.match(workflow, /verification\.md/);
 });
 
 test("keeps public source separate from local runtime evidence", async () => {
@@ -144,6 +156,34 @@ test("keeps public source separate from local runtime evidence", async () => {
   assert.match(ignore, /^runtime\/$/m);
   assert.match(ignore, /^assets\/generated\/$/m);
   assert.match(ignore, /^\*_REPORT\.md$/m);
+  assert.match(ignore, /^\.superpowers\/sdd\/$/m);
+
+  const repository = fileURLToPath(new URL("../", import.meta.url));
+  const { stdout } = await execute("git", ["ls-files"], { cwd: repository, encoding: "utf8" });
+  const allowedReportFiles = new Set([
+    "contracts/acceptance-report.schema.json",
+    "src/acceptance-report.mjs",
+    "src/acceptance-report-semantics.mjs",
+    "test/acceptance-report.test.mjs",
+  ]);
+  const allowedReceiptFiles = new Set(["src/receipts.mjs", "test/receipts.test.mjs"]);
+  const forbidden = stdout.split(/\r?\n/).filter(Boolean).filter((filename) => {
+    const normalized = filename.replaceAll("\\", "/").toLowerCase();
+    const base = normalized.split("/").at(-1);
+    if (normalized.startsWith(".superpowers/sdd/") || normalized.startsWith("runtime/")) return true;
+    if (base.endsWith(".log") || base.includes("screenshot")) return true;
+    if (base.includes("report") && !allowedReportFiles.has(normalized)) return true;
+    if (/^receipt(?:[._-]|$)/i.test(base) && !allowedReceiptFiles.has(normalized)) return true;
+    return false;
+  });
+  assert.deepEqual(forbidden, []);
+});
+
+test("labels scenarios as deterministic trace conformance fixtures rather than real Agent E2E", async () => {
+  const troubleshooting = await read("references/troubleshooting.md");
+  assert.match(troubleshooting, /deterministic trace conformance fixtures/i);
+  assert.match(troubleshooting, /不运行真实 Agent/);
+  assert.match(troubleshooting, /没有宿主 runner.*真实 Agent E2E.*边界/);
 });
 
 test("records the verified WorkBuddy version without promoting CDP beyond experimental", async () => {

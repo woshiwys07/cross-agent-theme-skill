@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,33 +26,41 @@ const technicalChecks = [
   ["final-verify", "full-matrix"], ["final-active", "theme-active"],
 ];
 
+function artifact(path, mediaType) {
+  return {
+    path,
+    sha256: createHash("sha256").update(path).digest("hex"),
+    ...(mediaType ? { mediaType } : {}),
+  };
+}
+
 const base = {
   target: { software: "Example", os: "Windows 11", version: "1.0.0" },
   provider: { id: "example", version: "1.0.0" },
   theme: { id: "sakura-glass", source: "preset" },
   results: {
     technical: technicalChecks.map(([phase, check]) => ({
-      phase, check, passed: true, evidence: `${phase}-${check}.json`,
+      phase, check, passed: true, evidence: artifact(`${phase}-${check}.json`),
     })),
     visual: ["qualification", "final"].flatMap((phase) => pages.map((page) => ({
-      phase, page, passed: true, screenshot: `${phase}-${page}.png`,
+      phase, page, passed: true, screenshot: artifact(`${phase}-${page}.png`, "image/png"),
     }))),
     interaction: ["qualification", "final"].flatMap((phase) => interactionChecks.map((check) => ({
-      phase, check, passed: true, evidence: `${phase}-${check}.json`,
+      phase, check, passed: true, evidence: artifact(`${phase}-${check}.json`),
     }))),
     contrast: ["qualification", "final"].flatMap((phase) => (
-      contrastRules.map(([category, threshold]) => ({
-        phase, category, page: "conversation", ratio: threshold + 1, threshold, passed: true,
-        evidence: `${phase}-${category}.json`,
-      }))
+      pages.flatMap((page) => contrastRules.map(([category, threshold]) => ({
+        phase, category, page, ratio: threshold + 1, threshold, passed: true,
+        evidence: artifact(`${phase}-${page}-${category}.json`),
+      })))
     )),
   },
   receipts: {
-    apply: "apply.json",
-    restore: "restore.json",
-    repeatedRestore: "repeated-restore.json",
-    finalApply: "final-apply.json",
-    finalVerify: "final-verify.json",
+    apply: artifact("apply.json"),
+    restore: artifact("restore.json"),
+    repeatedRestore: artifact("repeated-restore.json"),
+    finalApply: artifact("final-apply.json"),
+    finalVerify: artifact("final-verify.json"),
   },
   knownBoundaries: [],
 };
@@ -64,12 +73,12 @@ const emptyEvidence = {
 const restoredEvidence = {
   results: {
     technical: [
-      { phase: "restore", check: "original-restored", passed: true, evidence: "restore.json" },
-      { phase: "restore", check: "renderer-restored", passed: true, evidence: "renderer.json" },
+      { phase: "restore", check: "original-restored", passed: true, evidence: artifact("restore-proof.json") },
+      { phase: "restore", check: "renderer-restored", passed: true, evidence: artifact("renderer.json") },
     ],
     visual: [], interaction: [], contrast: [],
   },
-  receipts: { apply: "apply.json", restore: "restore.json" },
+  receipts: { apply: artifact("apply.json"), restore: artifact("restore.json") },
 };
 
 const prerequisites = [

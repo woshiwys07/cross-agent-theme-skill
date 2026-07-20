@@ -26,11 +26,13 @@
 
 资格与最终阶段使用同一组 canonical page：`welcome`、`conversation`、`long-conversation`、`table`、`code`、`quote`、`menu`、`modal`、`settings`，分别对应上表九个页面/表面。每个阶段、每个 page 都必须有独立且通过的 visual screenshot 项，不能用重复 welcome 项填满数组。
 
-每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。对比度固定类别为 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1）。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
+每阶段固定交互项为 `input-not-sent`、`input-cleared`、`focus-ring`、`vertical-scroll`、`horizontal-overflow`、`menu`、`modal`、`settings-navigation`。每个阶段、每个 canonical page 都必须分别记录 `body-text`（4.5:1）、`large-text`（3:1）和 `non-text`（3:1），所以两个阶段合计 54 个唯一对比度结果。技术项、恢复项和收据结构以 `contracts/acceptance-report.schema.json` 为准；任何 `passed:false` 都不能进入 `passed-and-active`。
+
+证据不是裸路径：visual screenshot 使用 `{path, sha256, mediaType}`，其他证据与 receipt 使用 `{path, sha256}`。同一结果组内的 path 和 sha256 必须各自唯一，不能重复引用一个文件或散列来填满矩阵。
 
 直接使用 raw JSON Schema/Ajv 只验证结构，不是完整语义入口；仓库内必须调用 `validateContract("acceptance-report", value)` 或 CLI，使语义键唯一性、跨阶段矩阵、attempt 成对顺序和终态一致性同时生效。`buildAcceptanceReport()` 复用同一语义校验，不能另写一套较宽松规则。
 
-合同校验仍不鉴真截图像素、文件存在性、receipt 内容或外部 Provider 操作。Agent 必须实际执行并如实记录，不能把 contract pass 当成外部事实完成。
+合同校验仍不鉴真截图像素、文件存在性、声明的 sha256 是否匹配文件内容、receipt 内容或外部 Provider 操作。散列字段提供结构化完整性声明，不是文件认证。Agent 必须实际执行并如实记录，不能把 contract pass 当成外部事实完成。
 
 ## 截图
 

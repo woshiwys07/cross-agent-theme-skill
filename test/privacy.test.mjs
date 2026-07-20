@@ -126,7 +126,7 @@ test("deletes only explicit transient screenshot files and de-duplicates paths",
     await writeFile(first, "x");
     await writeFile(second, "x");
 
-    const result = await removeTransientScreenshots([first, first, missing]);
+    const result = await removeTransientScreenshots([first, first, missing], { trustedRoot: root });
     assert.deepEqual(result, { removed: [first], missing: [missing] });
     await assert.rejects(() => stat(first), { code: "ENOENT" });
     assert.equal((await stat(second)).isFile(), true);
@@ -144,12 +144,12 @@ test("retains screenshots only when approval is the boolean true", async () => {
     await writeFile(truthy, "x");
 
     assert.deepEqual(
-      await removeTransientScreenshots([approved], { retainApproved: true }),
+      await removeTransientScreenshots([approved], { trustedRoot: root, retainApproved: true }),
       { removed: [], missing: [] },
     );
     assert.equal((await stat(approved)).isFile(), true);
 
-    await removeTransientScreenshots([truthy], { retainApproved: "true" });
+    await removeTransientScreenshots([truthy], { trustedRoot: root, retainApproved: "true" });
     await assert.rejects(() => stat(truthy), { code: "ENOENT" });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -160,18 +160,18 @@ test("rejects directories and glob-like paths before deleting any file", async (
   const root = await mkdtemp(join(tmpdir(), "theme-evidence-"));
   try {
     const screenshot = join(root, "first.png");
-    const directory = join(root, "nested");
+    const directory = join(root, "nested.png");
     await writeFile(screenshot, "x");
     await mkdir(directory);
 
     await assert.rejects(
-      () => removeTransientScreenshots([screenshot, directory]),
+      () => removeTransientScreenshots([screenshot, directory], { trustedRoot: root }),
       (error) => error?.code === "SCREENSHOT_PATH_NOT_FILE",
     );
     assert.equal((await stat(screenshot)).isFile(), true);
 
     await assert.rejects(
-      () => removeTransientScreenshots([join(root, "*.png")]),
+      () => removeTransientScreenshots([join(root, "*.png")], { trustedRoot: root }),
       (error) => error?.code === "SCREENSHOT_PATH_INVALID",
     );
     assert.equal((await lstat(directory)).isDirectory(), true);
@@ -190,7 +190,7 @@ test("rejects a symlink or junction parent without deleting its external target"
     await symlink(outside, redirected, process.platform === "win32" ? "junction" : "dir");
 
     await assert.rejects(
-      () => removeTransientScreenshots([join(redirected, "victim.png")]),
+      () => removeTransientScreenshots([join(redirected, "victim.png")], { trustedRoot: root }),
       (error) => error?.code === "SCREENSHOT_PATH_REPARSE",
     );
     assert.equal((await stat(victim)).isFile(), true);
@@ -200,11 +200,25 @@ test("rejects a symlink or junction parent without deleting its external target"
   }
 });
 
-test("validates path syntax before honoring retention approval", async () => {
-  await assert.rejects(
-    () => removeTransientScreenshots(["*.png"], { retainApproved: true }),
-    (error) => error?.code === "SCREENSHOT_PATH_INVALID",
-  );
+test("validates path safety before honoring retention approval", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-"));
+  const outside = await mkdtemp(join(tmpdir(), "theme-evidence-outside-"));
+  try {
+    const external = join(outside, "external.png");
+    await writeFile(external, "x");
+    await assert.rejects(
+      () => removeTransientScreenshots(["*.png"], { trustedRoot: root, retainApproved: true }),
+      (error) => error?.code === "SCREENSHOT_PATH_INVALID",
+    );
+    await assert.rejects(
+      () => removeTransientScreenshots([external], { trustedRoot: root, retainApproved: true }),
+      (error) => error?.code === "SCREENSHOT_PATH_OUTSIDE_ROOT",
+    );
+    assert.equal((await stat(external)).isFile(), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
 });
 
 test("de-duplicates equivalent paths using platform path rules and preserves the first spelling", async () => {
@@ -213,7 +227,7 @@ test("de-duplicates equivalent paths using platform path rules and preserves the
     const screenshot = join(root, "same.png");
     const equivalent = `${root}${sep}.${sep}same.png`;
     await writeFile(screenshot, "x");
-    const result = await removeTransientScreenshots([screenshot, equivalent]);
+    const result = await removeTransientScreenshots([screenshot, equivalent], { trustedRoot: root });
     assert.deepEqual(result, { removed: [screenshot], missing: [] });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -221,12 +235,67 @@ test("de-duplicates equivalent paths using platform path rules and preserves the
 });
 
 test("rejects invalid path lists before filesystem mutation", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-"));
+  try {
   await assert.rejects(
-    () => removeTransientScreenshots("screenshot.png"),
+    () => removeTransientScreenshots("screenshot.png", { trustedRoot: root }),
     (error) => error?.code === "SCREENSHOT_PATHS_INVALID",
   );
   await assert.rejects(
-    () => removeTransientScreenshots([""]),
+    () => removeTransientScreenshots([""], { trustedRoot: root }),
     (error) => error?.code === "SCREENSHOT_PATH_INVALID",
   );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("requires an explicit ordinary trusted root", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-"));
+  try {
+    const screenshot = join(root, "first.png");
+    await writeFile(screenshot, "x");
+    await assert.rejects(
+      () => removeTransientScreenshots([screenshot]),
+      (error) => error?.code === "SCREENSHOT_TRUSTED_ROOT_REQUIRED",
+    );
+    assert.equal((await stat(screenshot)).isFile(), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects external files root paths and wrong extensions with zero partial deletion", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-evidence-root-"));
+  const outside = await mkdtemp(join(tmpdir(), "theme-evidence-outside-"));
+  try {
+    const screenshot = join(root, "first.png");
+    const source = join(outside, "source.png");
+    const receipt = join(root, "receipt.json");
+    await writeFile(screenshot, "screenshot");
+    await writeFile(source, "source");
+    await writeFile(receipt, "receipt");
+
+    await assert.rejects(
+      () => removeTransientScreenshots([screenshot, source], { trustedRoot: root }),
+      (error) => error?.code === "SCREENSHOT_PATH_OUTSIDE_ROOT",
+    );
+    assert.equal((await stat(screenshot)).isFile(), true);
+    assert.equal((await stat(source)).isFile(), true);
+
+    await assert.rejects(
+      () => removeTransientScreenshots([screenshot, receipt], { trustedRoot: root }),
+      (error) => error?.code === "SCREENSHOT_EXTENSION_UNSUPPORTED",
+    );
+    assert.equal((await stat(screenshot)).isFile(), true);
+    assert.equal((await stat(receipt)).isFile(), true);
+
+    await assert.rejects(
+      () => removeTransientScreenshots([root], { trustedRoot: root }),
+      (error) => ["SCREENSHOT_PATH_OUTSIDE_ROOT", "SCREENSHOT_EXTENSION_UNSUPPORTED"].includes(error?.code),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
 });
