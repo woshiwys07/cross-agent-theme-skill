@@ -8,6 +8,8 @@ const trace = (...types) => ({
   events: types.map((type) => typeof type === "string" ? { type } : type),
 });
 
+const errorCodes = (value) => value.errors.map((error) => error.code);
+
 test("accepts qualification restore repeated restore and final delivery", () => {
   const value = trace(
     "capability-check-passed", "theme-ready", "target-researched", "paint-stack-mapped",
@@ -99,4 +101,88 @@ test("throws PROTOCOL_TRACE_INVALID for an invalid trace", () => {
     () => assertProtocolTrace(trace("final-applied")),
     (error) => error.code === "PROTOCOL_TRACE_INVALID",
   );
+});
+
+test("counts actual qualification applications and rejects forged attempt numbers", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted",
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    "restore-passed", "repair-started",
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    "restore-passed", "repair-started",
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false },
+    "restore-passed", "repair-started",
+    { type: "qualification-applied", attempt: 1 },
+  ));
+  assert.equal(result.attempts, 4);
+  assert.ok(errorCodes(result).includes("INVALID_ATTEMPT_SEQUENCE"));
+  assert.ok(errorCodes(result).includes("ATTEMPT_LIMIT_EXCEEDED"));
+});
+
+test("rejects missing string skipped and duplicate qualification attempts", () => {
+  for (const attempt of [undefined, "1", 2, 1]) {
+    const result = validateProtocolTrace(trace(
+      "approval-granted",
+      { type: "qualification-applied", attempt },
+      { type: "qualification-applied", attempt: 1 },
+    ));
+    assert.ok(errorCodes(result).includes("INVALID_ATTEMPT_SEQUENCE"));
+  }
+});
+
+test("requires exactly one matching boolean qualification verification per round", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: "true" },
+    { type: "qualification-verified", attempt: 2, passed: true },
+  ));
+  assert.ok(errorCodes(result).includes("INVALID_QUALIFICATION_RESULT"));
+  assert.ok(errorCodes(result).includes("VERIFY_ATTEMPT_MISMATCH"));
+  assert.ok(errorCodes(result).includes("DUPLICATE_QUALIFICATION_VERIFY"));
+});
+
+test("requires a matching passed qualification before final application", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 2, passed: true },
+    "repeated-restore-passed", "final-applied",
+  ));
+  assert.ok(errorCodes(result).includes("FINAL_APPLY_WITHOUT_QUALIFICATION"));
+});
+
+test("halts irreversibly after restore failure", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false }, "restore-failed",
+    "restore-passed",
+  ));
+  assert.ok(errorCodes(result).includes("EVENT_AFTER_RESTORE_FAILURE"));
+});
+
+test("requires active approval and a restored failure before repair", () => {
+  const revoked = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false }, "restore-passed",
+    "approval-revoked", "repair-started",
+  ));
+  assert.ok(errorCodes(revoked).includes("MUTATION_BEFORE_APPROVAL"));
+
+  const noFailure = validateProtocolTrace(trace("approval-granted", "repair-started"));
+  assert.ok(errorCodes(noFailure).includes("REPAIR_BEFORE_RESTORE"));
+});
+
+test("requires a failed qualification and its later successful restore for restored delivery", () => {
+  const result = validateProtocolTrace(trace("delivered-restored"));
+  assert.ok(errorCodes(result).includes("DELIVERY_WITHOUT_RESTORE"));
+});
+
+test("locks the trace after its first terminal event", () => {
+  const result = validateProtocolTrace(trace(
+    "blocked-before-mutation", "approval-granted", "delivered-restored",
+  ));
+  assert.ok(errorCodes(result).includes("EVENT_AFTER_TERMINAL"));
+  assert.ok(errorCodes(result).includes("MULTIPLE_TERMINALS"));
 });
