@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { assertProtocolTrace, validateProtocolTrace } from "../src/protocol-trace.mjs";
+
+const trace = (...types) => ({
+  schemaVersion: 1,
+  events: types.map((type) => typeof type === "string" ? { type } : type),
+});
+
+test("accepts qualification restore repeated restore and final delivery", () => {
+  const value = trace(
+    "capability-check-passed", "theme-ready", "target-researched", "paint-stack-mapped",
+    "contracts-built", "prepared", "inspected", "approval-granted",
+    { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true },
+    "restore-passed", "repeated-restore-passed", "final-applied", "final-verified",
+    "delivered-active",
+  );
+  assert.deepEqual(validateProtocolTrace(value), {
+    valid: true, errors: [], attempts: 1, terminal: "passed-and-active",
+  });
+  assert.equal(assertProtocolTrace(value), value);
+});
+
+test("rejects mutation before approval", () => {
+  const result = validateProtocolTrace(trace({ type: "qualification-applied", attempt: 1 }));
+  assert.equal(result.valid, false);
+  assert.equal(result.errors[0].code, "MUTATION_BEFORE_APPROVAL");
+});
+
+test("rejects mutation after approval is revoked", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", "approval-revoked", { type: "qualification-applied", attempt: 1 },
+  ));
+  assert.equal(result.valid, false);
+  assert.equal(result.errors[0].code, "MUTATION_BEFORE_APPROVAL");
+});
+
+test("rejects repair before successful restore", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false }, "repair-started",
+  ));
+  assert.equal(result.valid, false);
+  assert.equal(result.errors.at(-1).code, "REPAIR_BEFORE_RESTORE");
+});
+
+test("stops after three failed attempts", () => {
+  const events = ["approval-granted"];
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    events.push({ type: "qualification-applied", attempt });
+    events.push({ type: "qualification-verified", attempt, passed: false });
+    events.push("restore-passed");
+    if (attempt < 4) events.push("repair-started");
+  }
+  const result = validateProtocolTrace(trace(...events));
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === "ATTEMPT_LIMIT_EXCEEDED"));
+});
+
+test("forbids mutations after restore failure", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false }, "restore-failed",
+    { type: "qualification-applied", attempt: 2 },
+  ));
+  assert.ok(result.errors.some((error) => error.code === "MUTATION_AFTER_RESTORE_FAILURE"));
+});
+
+test("does not claim restored-after-failure when restore itself failed", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: false }, "restore-failed",
+    "delivered-restored",
+  ));
+  assert.equal(result.valid, false);
+  assert.equal(result.terminal, null);
+  assert.ok(result.errors.some((error) => error.code === "DELIVERY_WITHOUT_RESTORE"));
+});
+
+test("requires repeated restore before final application", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", { type: "qualification-applied", attempt: 1 },
+    { type: "qualification-verified", attempt: 1, passed: true }, "final-applied",
+  ));
+  assert.ok(result.errors.some((error) => error.code === "FINAL_APPLY_BEFORE_REPEATED_RESTORE"));
+});
+
+test("requires final verification before active delivery", () => {
+  const result = validateProtocolTrace(trace(
+    "approval-granted", "repeated-restore-passed", "final-applied", "delivered-active",
+  ));
+  assert.ok(result.errors.some((error) => error.code === "DELIVERY_BEFORE_FINAL_VERIFY"));
+});
+
+test("throws PROTOCOL_TRACE_INVALID for an invalid trace", () => {
+  assert.throws(
+    () => assertProtocolTrace(trace("final-applied")),
+    (error) => error.code === "PROTOCOL_TRACE_INVALID",
+  );
+});
