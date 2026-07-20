@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/moon-ink-hero.md",
+  "promptSha256": "3b3e97e76adbebeb45963a4e8c7bdc3b84c5de5c14d14b37c0a25b28d9610ead",
+  "assets": {
+    "hero.png": {
+      "sha256": "8729a6286fadfe61f3dc0a521da187b1cb13e67eb2271891834c2babc53eadbf"
+    },
+    "texture.png": {
+      "sha256": "c3df494490fe3c7043339ab16d9a62db7bf225aa4110a11bac08183c727c10bf"
+    },
+    "preview.webp": {
+      "sha256": "74bffc62aaceaf3ac06322411907406a9498de7f7790848467df70602e442805"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/deep-sea-glow-hero.md",
+  "promptSha256": "a9ba91d45db7da6613223f054a4449452ffcc9b66a5664e55cc661634673febe",
+  "assets": {
+    "hero.png": {
+      "sha256": "f56cac3876122d501340db321674948582b3bcb53ebfb734678998b952e1934c"
+    },
+    "texture.png": {
+      "sha256": "422c356f0914fd47ca5442d46da7ea8c08c5c2318147124fdf545fd472f4d455"
+    },
+    "preview.webp": {
+      "sha256": "276e1ab742f46c8f98eafcd05162320b71b2b92ce24f3d16f7cebc2bbf49cf7a"
+    }
+  }
+}

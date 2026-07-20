@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/obsidian-gold-hero.md",
+  "promptSha256": "e93e16404ace83db5740dd913fb87ea174e1acf0d50fdbd099f08300213b143e",
+  "assets": {
+    "hero.png": {
+      "sha256": "fae19fc555cc37a9f1047826e948dce37d5b6629f814fb7c15f5bd362e2636fa"
+    },
+    "texture.png": {
+      "sha256": "cb0d86e696642b5924d3bff21f54848b99a85a5b30c1e95723af87cdab3dd52b"
+    },
+    "preview.webp": {
+      "sha256": "1bb14c4a0a37007a7844e8109e887c15f3085737790b51c7c98b2871e1705129"
+    }
+  }
+}

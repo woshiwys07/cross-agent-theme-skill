@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "spdx": "CC0-1.0",
+  "name": "CC0 1.0 Universal",
+  "scope": [
+    "hero.png",
+    "texture.png",
+    "preview.webp"
+  ],
+  "generatedWith": "GPT Image 2",
+  "generatedAt": "2026-07-20",
+  "sourceType": "ai-generated",
+  "sourceImages": [],
+  "redistribution": "permitted",
+  "attributionRequired": false,
+  "promptFile": "../../prompts/cloud-paper-hero.md",
+  "promptSha256": "4edb1437d8fc8cf42cf1a1e8aee4d0a05c241e9ce58dcdebb295bd65ff77b467",
+  "assets": {
+    "hero.png": {
+      "sha256": "8e663011b72e30242998d9ab8dda0a506bc3158eebf2bee1a43673d648f72487"
+    },
+    "texture.png": {
+      "sha256": "0e5fcc924a2c12047e095b23f64e3e13e04c05c782437d55cf61b224d21b957a"
+    },
+    "preview.webp": {
+      "sha256": "e1f2ef125008a15abe09378bd63caa3c59e4f377a7e0004b097d4893d17905e5"
+    }
+  }
+}
