@@ -22,9 +22,10 @@
 
 ## 参考资产 staging 边界
 
-- 参考图工作流会先同时打开 reference 与全部最终 hero/texture 的 `FileHandle`，再从 reference 句柄取得身份和内容快照。每个最终资产必须从同一个已打开句柄一边计算 SHA-256、一边写入 Agent/进程独占临时目录中的固定安全文件名；不得先校验路径、关闭文件，再从原路径复制。
-- staging 目录必须由进程独占创建且自身不是 symlink/junction，staged 结果必须是普通文件。若 reference 与任何最终资产同路径、同文件身份或同内容，立即删除整个 staging 并拒绝。
-- generator 只接收写完的 staged 路径与不含 `imagePath` 的 `generated-image` ThemeBrief。无论 generator 或 Provider prepare 成功还是失败，CLI 都必须在 `finally` 中删除 staging；用户原始 hero/texture 路径不会在校验后再次进入 generator。
+- 参考图工作流会先同时打开 reference 与全部最终 hero/texture 的 `FileHandle`，再从这些句柄取得身份和内容快照。每次读取前后都比较可用的 dev/ino/size/mtime/ctime，累计读取字节必须等于起始 size，并要求基线、快照和验证三遍读取的散列一致；每个最终资产从同一个已打开句柄边计算 SHA-256 边写固定安全文件名，所有短写都必须循环补齐，零字节写入立即失败。
+- staging 使用新建的唯一普通目录以减少碰撞，但 Windows 上的 `chmod` 或默认 ACL 不是隔离保证，也不作为安全门禁。staged 文件关闭后必须重新计算实际 size/SHA-256；与流式结果不同、读取期间增长/截断/原地改写，或 reference 与最终资产同路径、同身份、同内容时，全部删除 staging 并稳定拒绝。
+- generator 接收 `{path,name,mediaType,size,sha256}` snapshot metadata 和不含 `imagePath` 的 `generated-image` ThemeBrief。WorkBuddy/TraeWork 先把 staged source 写入项目资产目录内的唯一临时文件，对临时目标实际重算 size/SHA-256，精确匹配后才 rename 为最终 hero/texture，并再次复核最终文件；不匹配时删除临时文件且最终路径不得出现坏内容。
+- 无论 generator 或 Provider prepare 成功还是失败，CLI 都必须在 `finally` 中清理 staging。清理只有在 `rm` 成功后才标记完成；瞬时失败必须允许重试，不能因一次失败永久跳过后续清理。
 
 ## 输入与外部动作禁令
 

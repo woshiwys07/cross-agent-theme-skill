@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,6 +7,7 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { createThemeBrief } from "../src/theme-brief.mjs";
+import { stageDistinctReferenceAssets } from "../src/reference-assets.mjs";
 
 test("creates a selector-disciplined CodeDrobe traework project", async () => {
   const { createTraeWorkThemeProject } = await import("../src/traework-theme-project.mjs");
@@ -126,5 +127,37 @@ test("creates a selector-disciplined CodeDrobe traework project", async () => {
     assert.doesNotMatch(cssWithoutComments, /(?:^|[;{])\s*content\s*:/im);
   } finally {
     await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("commits a verified staged snapshot into a TraeWork project", async () => {
+  const { createTraeWorkThemeProject } = await import("../src/traework-theme-project.mjs");
+  const root = await mkdtemp(join(tmpdir(), "traework-staged-project-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const heroBytes = Buffer.from("verified traework generated hero");
+  let staged = null;
+  try {
+    await writeFile(reference, "private reference");
+    await writeFile(hero, heroBytes);
+    staged = await stageDistinctReferenceAssets({
+      referencePath: reference,
+      finalAssets: [{ role: "hero", path: hero }],
+    });
+
+    const result = await createTraeWorkThemeProject({
+      brief: await createThemeBrief({ preset: "sakura" }),
+      outputDir: join(root, "project"),
+      heroImage: staged.assets[0],
+    });
+
+    assert.deepEqual(await readFile(join(result.projectDir, "assets", "hero.png")), heroBytes);
+    assert.equal(
+      (await readdir(result.projectDir, { recursive: true })).some((name) => name.endsWith(".tmp")),
+      false,
+    );
+  } finally {
+    await staged?.cleanup();
+    await rm(root, { recursive: true, force: true });
   }
 });

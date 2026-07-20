@@ -29,7 +29,7 @@
 
 ## 参考图工作流
 
-`--image` 只表示本地参考源。当前版本要求宿主通过 Image2 等安全图像生成能力，依据参考图重新生成可公开使用的最终 hero，再通过 `--hero-image` 显式传入；原始参考图不得直接进入 Provider 包、generator 或发布目录。CLI 从同时打开的 reference/final 文件句柄比较身份与内容，并从 final 句柄直接生成进程独占 staging 快照；generator 只接收 staged 路径和无参考路径的 `generated-image` ThemeBrief，结束后无论成功失败都清理 staging。hero、texture 等最终资产若与参考图同路径、同文件身份或逐字节同内容，CLI 都会拒绝。
+`--image` 只表示本地参考源。当前版本要求宿主通过 Image2 等安全图像生成能力，依据参考图重新生成可公开使用的最终 hero，再通过 `--hero-image` 显式传入；原始参考图不得直接进入 Provider 包、generator 或发布目录。CLI 从同时打开的 reference/final 句柄核对读取前后身份、size、mtime/ctime 与基线/快照/验证三遍内容，关闭 staged 文件后再重算 size/SHA-256；generator 只接收完整 snapshot metadata 和无参考路径的 `generated-image` ThemeBrief。WorkBuddy/TraeWork 必须在目标临时文件验证 size/hash 后才提交最终资产，不依赖 Windows `chmod`/ACL。结束后无论成功失败都清理 staging，清理瞬时失败可重试；hero、texture 若与参考图同路径、同文件身份或逐字节同内容，CLI 都会拒绝。
 
 当前版本完全不支持原图直用。未来若要增加该能力，必须设计独立授权流程，并同时记录权利证明、隐私风险与再分发范围，不能复用“参考图再生成”的默认授权。
 

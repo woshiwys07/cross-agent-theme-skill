@@ -473,7 +473,14 @@ test("passes only an explicit generated hero for a reference-image theme", async
   const dependencies = testDependencies();
   dependencies.stageDistinctReferenceAssets = async () => ({
     directory: "D:\\staging\\reference-assets",
-    assets: [{ role: "hero", path: "D:\\staging\\reference-assets\\hero.png" }],
+    assets: [{
+      role: "hero",
+      path: "D:\\staging\\reference-assets\\hero.png",
+      name: "hero.png",
+      mediaType: "image/png",
+      size: 42,
+      sha256: "a".repeat(64),
+    }],
     cleanup: async () => {},
   });
   let briefInput = null;
@@ -508,8 +515,9 @@ test("passes only an explicit generated hero for a reference-image theme", async
   assert.deepEqual(briefInput, { imagePath: "D:\\private\\reference.png" });
   assert.equal(projectInput.brief.source.type, "generated-image");
   assert.equal(projectInput.brief.source.imagePath, undefined);
-  assert.equal(projectInput.heroImage, "D:\\staging\\reference-assets\\hero.png");
-  assert.notEqual(projectInput.heroImage, briefInput.imagePath);
+  assert.equal(projectInput.heroImage.path, "D:\\staging\\reference-assets\\hero.png");
+  assert.equal(projectInput.heroImage.sha256, "a".repeat(64));
+  assert.notEqual(projectInput.heroImage.path, briefInput.imagePath);
 });
 
 test("rejects silently reusing the reference image as the final hero", async () => {
@@ -672,12 +680,14 @@ test("snapshots final assets before generator use so replacing the original cann
 
     assert.equal(result.exitCode, 0);
     assert.ok(stageDirectory);
-    assert.notEqual(generatorInput.heroImage, hero);
-    assert.equal(resolve(generatorInput.heroImage).startsWith(resolve(stageDirectory)), true);
+    assert.notEqual(generatorInput.heroImage.path, hero);
+    assert.equal(resolve(generatorInput.heroImage.path).startsWith(resolve(stageDirectory)), true);
+    assert.equal(generatorInput.heroImage.size, generatedBytes.length);
     assert.equal(generatorInput.brief.source.type, "generated-image");
     assert.deepEqual(validateContract("theme-brief", generatorInput.brief), { valid: true, errors: [] });
     assert.doesNotMatch(JSON.stringify(generatorInput), new RegExp(reference.replace(/[\\.^$*+?()[\]{}|]/g, "\\$&"), "i"));
     assert.deepEqual(await readFile(join(output, "assets", "hero.png")), generatedBytes);
+    assert.equal((await readdir(output, { recursive: true })).some((name) => name.endsWith(".tmp")), false);
     await assert.rejects(access(stageDirectory), { code: "ENOENT" });
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -177,6 +177,7 @@ function themeInput(flags) {
 }
 
 function generatedAssetPath(role, filename) {
+  if (filename && typeof filename === "object") return `assets/${filename.name}`;
   const extension = extname(filename).toLocaleLowerCase();
   return `assets/${role}${extension}`;
 }
@@ -281,8 +282,8 @@ export async function runCli(argv, suppliedDependencies = {}) {
       }
       try {
         if (stagedReferenceAssets) {
-          heroImage = stagedReferenceAssets.assets.find((asset) => asset.role === "hero")?.path ?? null;
-          textureImage = stagedReferenceAssets.assets.find((asset) => asset.role === "texture")?.path ?? null;
+          heroImage = stagedReferenceAssets.assets.find((asset) => asset.role === "hero") ?? null;
+          textureImage = stagedReferenceAssets.assets.find((asset) => asset.role === "texture") ?? null;
         }
         const generatorBrief = generatedImageBrief(brief, { heroImage, textureImage });
         if (brief.source?.type === "image") {

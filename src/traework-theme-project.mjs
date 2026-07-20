@@ -2,6 +2,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
 
 import { ThemeSkillError } from "./errors.mjs";
+import { commitStagedThemeAsset } from "./theme-asset-commit.mjs";
 
 const TEMPLATE = new URL("../assets/templates/traework.css", import.meta.url);
 const ALLOWED_IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
@@ -34,6 +35,9 @@ function assertLocalImage(imagePath) {
 
 async function copyThemeImage(projectDir, imageId, sourceImage) {
   if (!sourceImage) return null;
+  if (typeof sourceImage === "object") {
+    return commitStagedThemeAsset({ projectDir, imageId, snapshot: sourceImage });
+  }
   const extension = assertLocalImage(sourceImage);
   const source = isAbsolute(sourceImage) ? sourceImage : resolve(sourceImage);
   const assetDirectory = join(projectDir, "assets");

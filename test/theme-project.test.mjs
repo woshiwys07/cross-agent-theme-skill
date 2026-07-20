@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,7 +8,19 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { createThemeBrief } from "../src/theme-brief.mjs";
-import { createWorkBuddyThemeProject } from "../src/theme-project.mjs";
+import { stageDistinctReferenceAssets } from "../src/reference-assets.mjs";
+import * as themeProject from "../src/theme-project.mjs";
+
+const { createWorkBuddyThemeProject } = themeProject;
+
+async function temporaryFiles(root) {
+  try {
+    return (await readdir(root, { recursive: true })).filter((name) => name.endsWith(".tmp"));
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+}
 
 test("creates a CodeDrobe source project without external resources", async () => {
   const outputDir = await mkdtemp(join(tmpdir(), "theme-project-"));
@@ -146,5 +159,71 @@ test("rejects unsupported hero image extensions", async () => {
     );
   } finally {
     await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("rejects a staged snapshot replaced before generator copy without committing bad content", async () => {
+  const root = await mkdtemp(join(tmpdir(), "theme-project-snapshot-replaced-"));
+  const reference = join(root, "reference.png");
+  const hero = join(root, "hero.png");
+  const outputDir = join(root, "project");
+  let staged = null;
+  try {
+    await writeFile(reference, "private reference bytes");
+    await writeFile(hero, "valid generated hero bytes");
+    staged = await stageDistinctReferenceAssets({
+      referencePath: reference,
+      finalAssets: [{ role: "hero", path: hero }],
+    });
+    await writeFile(staged.assets[0].path, "private reference bytes");
+
+    await assert.rejects(createWorkBuddyThemeProject({
+      brief: await createThemeBrief({ preset: "sakura" }),
+      outputDir,
+      heroImage: staged.assets[0],
+    }), { code: "THEME_ASSET_SNAPSHOT_MISMATCH" });
+
+    await assert.rejects(access(join(outputDir, "assets", "hero.png")), { code: "ENOENT" });
+    assert.deepEqual(await temporaryFiles(outputDir), []);
+  } finally {
+    await staged?.cleanup();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects a staged snapshot changed during generator copy and removes its temporary target", async () => {
+  assert.equal(typeof themeProject.commitStagedThemeAsset, "function");
+  const root = await mkdtemp(join(tmpdir(), "theme-project-snapshot-race-"));
+  const source = join(root, "hero.png");
+  const projectDir = join(root, "project");
+  const original = Buffer.alloc(200_000, 0x68);
+  const tampered = Buffer.alloc(200_000, 0x72);
+  let changed = false;
+  try {
+    await writeFile(source, original);
+    const snapshot = {
+      role: "hero",
+      path: source,
+      name: "hero.png",
+      mediaType: "image/png",
+      size: original.length,
+      sha256: createHash("sha256").update(original).digest("hex"),
+    };
+
+    await assert.rejects(themeProject.commitStagedThemeAsset({
+      projectDir, imageId: "hero", snapshot,
+    }, {
+      afterSourceRead: async () => {
+        if (changed) return;
+        changed = true;
+        await writeFile(source, tampered);
+      },
+    }), { code: "THEME_ASSET_SNAPSHOT_MISMATCH" });
+
+    assert.equal(changed, true);
+    await assert.rejects(access(join(projectDir, "assets", "hero.png")), { code: "ENOENT" });
+    assert.deepEqual(await temporaryFiles(projectDir), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

@@ -29,9 +29,9 @@
 
 ## 参考图再生成
 
-`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。CLI 会同时打开参考图与全部最终资产，从已打开的 reference 句柄取得 realpath、可用时的 dev/ino 身份和流式 SHA-256；再从同一个已打开的最终资产句柄边散列边写入进程独占 staging 快照。最终资产若是参考图的同路径、symlink、hardlink 或逐字节相同副本，均删除 staging 并以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝。
+`--image` 仅登记参考源。默认仅提取视觉语言，由宿主通过 Image2 等安全生成能力重新生成适合底层画布的 hero，再用 `--hero-image` 传入；texture 也属于最终资产。CLI 会同时打开参考图与全部最终资产，从已打开的 reference/final 句柄核对 realpath、可用时的 dev/ino、size、mtime/ctime，并要求基线、快照和验证三遍流式 SHA-256 一致；再从同一个 final 句柄写出 staging 快照，关闭后重新核对 size/hash。最终资产若是参考图的同路径、symlink、hardlink 或逐字节相同副本，均删除 staging 并以 `REFERENCE_ASSET_REUSE_FORBIDDEN` 拒绝。
 
-generator 只接收完成写入的 staged hero/texture，以及合同有效的 `source.type="generated-image"` ThemeBrief；该对象保留 palette 和生成器声明，但不含参考图 `imagePath`。CLI 在 generator/prepare 结束后以 `finally` 清理 staging，因此不会出现“校验原路径后再从已被替换的原路径复制”的窗口。
+generator 只接收带固定名称、媒体类型、size 和 SHA-256 的 staged hero/texture metadata，以及合同有效的 `source.type="generated-image"` ThemeBrief；该对象保留 palette 和生成器声明，但不含参考图 `imagePath`。WorkBuddy/TraeWork 在目标目录的唯一临时文件上重算 size/hash，匹配后才 rename 和复核 final；Windows `chmod`/ACL 不作为安全保证。CLI 在 generator/prepare 结束后以 `finally` 清理 staging，因此不会出现“校验原路径后再从已被替换的原路径复制”的窗口。
 
 ## 原图直用门禁
 

@@ -40,7 +40,9 @@
 
 每个适用页面都要用真实截图核对视觉变化、文字、输入、滚动、焦点、菜单和溢出。截图只能短暂进入 Agent 独占、受信任的临时目录；落盘前清理 DOM 证据，验收后默认删除，具体门禁见 [safety.md](safety.md)。
 
-参考图生成的最终 hero/texture 也使用独立 staging，但边界与截图不同：必须从已打开的最终资产句柄直接生成内容快照并完成散列，再把 staged 普通文件交给 generator；不能从已经校验后又可能被替换的用户原路径读取。成功和失败路径都必须验证临时目录已清理。
+参考图生成的最终 hero/texture 也使用 staging，但边界与截图不同：必须从已打开的 reference/final 句柄直接生成内容稳定的快照；读取前后 fstat、累计 size、基线/快照/验证三遍 hash 和 staged 关闭后重算必须全部一致。snapshot metadata 至少包含固定 `name`、`mediaType`、`size` 与 `sha256`，不能只传路径。
+
+不要把 staging 目录的 `chmod` 或 Windows ACL 当成内容隔离证明。WorkBuddy/TraeWork generator 必须把 staged source 复制到目标 assets 目录内的唯一临时文件，重算临时目标 size/SHA-256 并与 snapshot metadata 精确匹配后才 rename；rename 后再复核 final，任何不一致都删除临时/最终坏内容并失败。成功与失败路径都必须验证 staging 和 `.tmp` 已清理，cleanup 的首次瞬时失败还必须能够重试。
 
 ## 输入但不发送
 
