@@ -1,6 +1,6 @@
 # Unified workflow
 
-这是兼容入口；请先阅读按阶段组织的 [autonomous-workflow.md](autonomous-workflow.md)，再按其中的 reference 路由继续。
+这是兼容入口；请先阅读 [自主工作流的状态到 reference 文件导航](autonomous-workflow.md#状态到-reference-文件)，再按其中的 reference 路由继续。
 
 ## Registered target
 

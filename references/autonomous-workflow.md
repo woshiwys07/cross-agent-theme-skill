@@ -8,6 +8,15 @@
 
 按 `UNDERSTAND -> CAPABILITY_CHECK -> THEME_SOURCE -> TARGET_DISCOVERY -> PROVIDER_RESEARCH -> PAINT_STACK -> CONTRACT_BUILD -> PREPARE -> INSPECT -> APPROVAL -> QUALIFY_APPLY -> VERIFY -> RESTORE -> REPEATED_RESTORE -> FINAL_APPLY -> FINAL_VERIFY -> DELIVER_ACTIVE` 前进；每个阶段只读取所需 reference。
 
+## 状态到 reference 文件
+
+- `THEME_SOURCE` -> [theme-sources.md](theme-sources.md)
+- `TARGET_DISCOVERY`、`PROVIDER_RESEARCH` -> [target-research.md](target-research.md)
+- `PAINT_STACK`、`CONTRACT_BUILD` -> [paint-stack.md](paint-stack.md)
+- `APPROVAL` -> [safety.md](safety.md)
+- `VERIFY`、`RESTORE`、`REPEATED_RESTORE`、`FINAL_VERIFY` -> [verification.md](verification.md)
+- 失败诊断 -> [troubleshooting.md](troubleshooting.md)
+
 ## 授权门禁与三轮限制
 
 研究、生成和 inspect 是只读阶段；首次真实 apply、重启或结束进程前必须取得明确授权。获得未注册目标的一次实验性总授权后，最多执行三轮 `apply -> verify -> restore -> repair`；每轮失败先恢复原版，只修一个根因。第三轮失败必须恢复并停止。

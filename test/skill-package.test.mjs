@@ -23,6 +23,40 @@ test("ships protocol references and labels provider evidence as cases", async ()
   assert.match(research, /候选能力，不是目标版本成功证明/);
 });
 
+test("routes protocol states to fixed references and keeps their document contracts", async () => {
+  const autonomous = await read("references/autonomous-workflow.md");
+  for (const [state, reference] of [
+    ["THEME_SOURCE", "theme-sources.md"],
+    ["TARGET_DISCOVERY", "target-research.md"],
+    ["PROVIDER_RESEARCH", "target-research.md"],
+    ["PAINT_STACK", "paint-stack.md"],
+    ["CONTRACT_BUILD", "paint-stack.md"],
+    ["APPROVAL", "safety.md"],
+    ["VERIFY", "verification.md"],
+    ["RESTORE", "verification.md"],
+    ["REPEATED_RESTORE", "verification.md"],
+    ["FINAL_VERIFY", "verification.md"],
+    ["失败诊断", "troubleshooting.md"],
+  ]) {
+    assert.match(autonomous, new RegExp(`${state}[\\s\\S]*${reference}`));
+  }
+  assert.match(await read("references/workflow.md"), /autonomous-workflow\.md#状态到-reference-文件/);
+
+  const headings = {
+    "references/target-research.md": ["官方入口", "成熟项目", "许可证", "版本证据", "成功可能性及依据", "Provider 优先级", "research-required"],
+    "references/verification.md": ["页面矩阵", "技术检查", "截图", "输入但不发送", "滚动", "overlay", "settings", "对比度", "两次恢复"],
+  };
+  for (const [filename, expected] of Object.entries(headings)) {
+    const content = await read(filename);
+    for (const heading of expected) assert.match(content, new RegExp(`^## .*${heading}`, "mi"));
+  }
+
+  assert.match(await read("references/safety.md"), /总授权只覆盖三轮内已声明的 Provider 操作，不覆盖安装目录修改、安全降级或外部发送/);
+  for (const filename of ["case-workbuddy.md", "case-traework.md", "case-trae-vsix-failed.md"]) {
+    assert.match(await read(`references/${filename}`), /案例，不是通用选择器/);
+  }
+});
+
 test("documents the complete reversible workflow and continuation path", async () => {
   const skill = await read("SKILL.md");
 
