@@ -209,6 +209,27 @@ test("rejects unknown flags instead of silently ignoring them", async () => {
   assert.equal(result.value.error.code, "CLI_UNKNOWN_FLAG");
 });
 
+test("validates a contract without resolving or mutating a target", async () => {
+  const calls = [];
+  const result = await runCli([
+    "validate-contract", "--contract", "theme-brief", "--input", "D:\\brief.json", "--json",
+  ], {
+    readAndValidateContract: async (kind, filename) => {
+      calls.push({ kind, filename });
+      return { schemaVersion: 1, id: "sakura-glass" };
+    },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(calls, [{ kind: "theme-brief", filename: "D:\\brief.json" }]);
+  assert.equal(result.value.valid, true);
+});
+
+test("requires both contract kind and input path", async () => {
+  const result = await runCli(["validate-contract", "--contract", "theme-brief", "--json"]);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.value.error.code, "CLI_FLAG_REQUIRED");
+});
+
 test("discovers a registry target through the selected Provider", async () => {
   const result = await runCli(
     ["discover", "--software", "workbuddy", "--json"],

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readAndValidateContract } from "./contracts.mjs";
 import { ThemeSkillError } from "./errors.mjs";
 import { createCodeDrobeProvider } from "./providers/codedrobe.mjs";
 import { createTraeVsixProvider } from "./providers/trae-vsix.mjs";
@@ -32,13 +33,15 @@ const VALUE_FLAGS = new Set([
   "app-path",
   "user-data-dir",
   "extensions-dir",
+  "contract",
+  "input",
 ]);
 
 function parseArguments(argv) {
   const [command, ...tokens] = argv;
   if (!command || command.startsWith("--")) {
     throw new ThemeSkillError("CLI_COMMAND_REQUIRED", "缺少命令。", {
-      commands: ["presets", "discover", "prepare", "inspect", "apply", "verify", "restore"],
+      commands: ["presets", "discover", "prepare", "inspect", "apply", "verify", "restore", "validate-contract"],
     });
   }
 
@@ -84,6 +87,7 @@ const codedrobeProvider = createCodeDrobeProvider();
 const traeVsixProvider = createTraeVsixProvider();
 
 const DEFAULT_DEPENDENCIES = {
+  readAndValidateContract,
   listPresets,
   loadPreset,
   loadRegistry,
@@ -170,6 +174,12 @@ export async function runCli(argv, suppliedDependencies = {}) {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...suppliedDependencies };
   try {
     const { command, flags } = parseArguments(argv);
+    if (command === "validate-contract") {
+      const kind = requiredFlag(flags, "contract");
+      const filename = resolve(requiredFlag(flags, "input"));
+      const contract = await dependencies.readAndValidateContract(kind, filename);
+      return { exitCode: 0, value: { valid: true, kind, filename, contract } };
+    }
     if (command === "presets") {
       const ids = await dependencies.listPresets();
       const value = await Promise.all(ids.map((id) => dependencies.loadPreset(id)));
