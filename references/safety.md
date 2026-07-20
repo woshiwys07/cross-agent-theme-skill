@@ -11,5 +11,6 @@
 - Attempt the declared Provider restore after a partial apply failure.
 - Preserve receipts, backups and logs when restore fails.
 - Treat repeated page-specific selector patches as an unmaintainable route.
+- 总授权只覆盖三轮内已声明的 Provider 操作，不覆盖安装目录修改、安全降级或外部发送。
 
 After restore, confirm that the software starts, the Provider root marker is gone, core navigation/input still works, and a repeated restore is harmless.

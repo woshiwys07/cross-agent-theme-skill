@@ -4,6 +4,25 @@ import test from "node:test";
 
 const read = (filename) => readFile(new URL(`../${filename}`, import.meta.url), "utf8");
 
+test("ships protocol references and labels provider evidence as cases", async () => {
+  const required = [
+    "autonomous-workflow.md", "theme-sources.md", "target-research.md", "paint-stack.md",
+    "verification.md", "troubleshooting.md", "case-workbuddy.md", "case-traework.md",
+    "case-trae-vsix-failed.md",
+  ];
+  for (const filename of required) {
+    const content = await read(`references/${filename}`);
+    assert.match(content, /^# /);
+  }
+  assert.match(await read("references/case-workbuddy.md"), /案例，不是通用选择器/);
+  assert.match(await read("references/case-trae-vsix-failed.md"), /Experimental Failed/);
+  const research = await read("references/target-research.md");
+  for (const adapter of ["codex", "workbuddy", "qoderwork", "traework"]) {
+    assert.match(research, new RegExp(`\\b${adapter}\\b`));
+  }
+  assert.match(research, /候选能力，不是目标版本成功证明/);
+});
+
 test("documents the complete reversible workflow and continuation path", async () => {
   const skill = await read("SKILL.md");
 

@@ -1,5 +1,7 @@
 # Unified workflow
 
+这是兼容入口；请先阅读按阶段组织的 [autonomous-workflow.md](autonomous-workflow.md)，再按其中的 reference 路由继续。
+
 ## Registered target
 
 1. Discover the exact target and Provider.
