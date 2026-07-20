@@ -9,6 +9,7 @@ import jsQR from "jsqr";
 import sharp from "sharp";
 
 const DEFAULT_OUTPUT = resolve("assets/contact/wechat-qr.png");
+export const MAX_CROP_CANDIDATES = 96;
 
 async function decodeQr(image) {
   const { data, info } = await image
@@ -59,34 +60,28 @@ function qrBounds(location) {
   return { minX, minY, maxX, maxY };
 }
 
-function* cropBoxes(bounds, width, height) {
+export function* cropBoxes(bounds, width, height) {
   const { minX, minY, maxX, maxY } = bounds;
   const qrSide = Math.max(maxX - minX, maxY - minY);
   const quiet = quietSize(bounds);
   const minimumSide = Math.max(320, qrSide + 2 * quiet);
   const maximumSide = Math.min(900, width, height);
   const seen = new Set();
-  for (const exhaustive of [false, true]) {
-    const sideStep = exhaustive ? 1 : 5;
-    for (let side = minimumSide; side <= maximumSide; side += sideStep) {
-      const leftMin = Math.max(0, maxX + quiet - side);
-      const leftMax = Math.min(minX - quiet, width - side);
-      const topMin = Math.max(0, maxY + quiet - side);
-      const topMax = Math.min(minY - quiet, height - side);
-      if (leftMin > leftMax || topMin > topMax) continue;
-      const lefts = exhaustive
-        ? integerRange(leftMin, leftMax)
-        : uniqueIntegers([leftMin, leftMax, (leftMin + leftMax) / 2]);
-      const tops = exhaustive
-        ? integerRange(topMin, topMax)
-        : uniqueIntegers([topMin, topMax, (topMin + topMax) / 2]);
-      for (const left of lefts) {
-        for (const top of tops) {
-          const key = `${left}:${top}:${side}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          yield { left, top, width: side, height: side };
-        }
+  for (let side = minimumSide; side <= maximumSide; side += 5) {
+    const leftMin = Math.max(0, maxX + quiet - side);
+    const leftMax = Math.min(minX - quiet, width - side);
+    const topMin = Math.max(0, maxY + quiet - side);
+    const topMax = Math.min(minY - quiet, height - side);
+    if (leftMin > leftMax || topMin > topMax) continue;
+    const lefts = uniqueIntegers([leftMin, leftMax, (leftMin + leftMax) / 2]);
+    const tops = uniqueIntegers([topMin, topMax, (topMin + topMax) / 2]);
+    for (const left of lefts) {
+      for (const top of tops) {
+        const key = `${left}:${top}:${side}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        yield { left, top, width: side, height: side };
+        if (seen.size === MAX_CROP_CANDIDATES) return;
       }
     }
   }
@@ -101,10 +96,6 @@ function quietSize(bounds) {
 
 function uniqueIntegers(values) {
   return [...new Set(values.map((value) => Math.round(value)))];
-}
-
-function integerRange(minimum, maximum) {
-  return Array.from({ length: maximum - minimum + 1 }, (_, index) => minimum + index);
 }
 
 async function hasCleanQuietZone(filename, box, bounds) {

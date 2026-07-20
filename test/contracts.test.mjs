@@ -289,7 +289,9 @@ test("requires typed unique hashed evidence and the full contrast page matrix", 
   };
   const sameHashResult = validateContract("acceptance-report", sameHashDifferentPath);
   assert.equal(sameHashResult.valid, false);
-  assert.ok(sameHashResult.errors.some((error) => error.path === "$.results.visual[0].sha256"));
+  assert.ok(sameHashResult.errors.some(
+    (error) => error.path === "$.results.visual[0].screenshot.sha256",
+  ));
 
   const samePathDifferentHash = structuredClone(active);
   samePathDifferentHash.results.technical[0].evidence = {
@@ -300,13 +302,76 @@ test("requires typed unique hashed evidence and the full contrast page matrix", 
   };
   const samePathResult = validateContract("acceptance-report", samePathDifferentHash);
   assert.equal(samePathResult.valid, false);
-  assert.ok(samePathResult.errors.some((error) => error.path === "$.results.visual[0].path"));
+  assert.ok(samePathResult.errors.some(
+    (error) => error.path === "$.results.visual[0].screenshot.path",
+  ));
 
   const missingContrast = structuredClone(active);
   missingContrast.results.contrast = missingContrast.results.contrast.filter((item) => !(
     item.phase === "final" && item.page === "settings" && item.category === "non-text"
   ));
   assert.equal(validateContract("acceptance-report", missingContrast).valid, false);
+});
+
+test("reports exact artifact field paths across every acceptance artifact kind", () => {
+  const cases = [
+    [
+      "technical",
+      (report) => report.results.technical[0].evidence,
+      (report) => report.results.technical[1].evidence,
+      "$.results.technical[1].evidence",
+    ],
+    [
+      "visual",
+      (report) => report.results.visual[0].screenshot,
+      (report) => report.results.visual[1].screenshot,
+      "$.results.visual[1].screenshot",
+    ],
+    [
+      "interaction",
+      (report) => report.results.interaction[0].evidence,
+      (report) => report.results.interaction[1].evidence,
+      "$.results.interaction[1].evidence",
+    ],
+    [
+      "contrast",
+      (report) => report.results.contrast[0].evidence,
+      (report) => report.results.contrast[1].evidence,
+      "$.results.contrast[1].evidence",
+    ],
+    [
+      "receipt",
+      (report) => report.receipts.apply,
+      (report) => report.receipts.restore,
+      "$.receipts.restore",
+    ],
+  ];
+
+  for (const [kind, firstArtifact, secondArtifact, location] of cases) {
+    const invalidPath = activeAcceptanceReport();
+    secondArtifact(invalidPath).path = "Evidence/not-canonical.json";
+    let result = validateContract("acceptance-report", invalidPath);
+    assert.ok(result.errors.some((error) => (
+      error.code === "ACCEPTANCE_ARTIFACT_PATH_INVALID" &&
+      error.path === `${location}.path`
+    )), `${kind}: invalid path`);
+
+    const duplicatePath = activeAcceptanceReport();
+    secondArtifact(duplicatePath).path = firstArtifact(duplicatePath).path;
+    result = validateContract("acceptance-report", duplicatePath);
+    assert.ok(result.errors.some((error) => (
+      error.code === "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE" &&
+      error.path === `${location}.path`
+    )), `${kind}: duplicate path`);
+
+    const duplicateHash = activeAcceptanceReport();
+    secondArtifact(duplicateHash).sha256 = firstArtifact(duplicateHash).sha256;
+    result = validateContract("acceptance-report", duplicateHash);
+    assert.ok(result.errors.some((error) => (
+      error.code === "ACCEPTANCE_EVIDENCE_ARTIFACT_DUPLICATE" &&
+      error.path === `${location}.sha256`
+    )), `${kind}: duplicate SHA-256`);
+  }
 });
 
 test("rejects unsupported final status", () => {
@@ -558,7 +623,7 @@ test("requires one strict portable canonical relative path for every evidence ar
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => (
     error.code === "ACCEPTANCE_ARTIFACT_PATH_INVALID" &&
-    error.path === "$.results.visual[0].path"
+    error.path === "$.results.visual[0].screenshot.path"
   )));
 
   const invalidPaths = [

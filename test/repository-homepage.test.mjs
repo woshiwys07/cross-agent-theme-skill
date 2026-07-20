@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,10 +9,26 @@ import { fileURLToPath } from "node:url";
 import jsQR from "jsqr";
 import sharp from "sharp";
 
-import { buildContactQr } from "../scripts/build-contact-qr.mjs";
+import * as contactQr from "../scripts/build-contact-qr.mjs";
+
+const { buildContactQr, cropBoxes, MAX_CROP_CANDIDATES } = contactQr;
 
 const root = new URL("../", import.meta.url);
 const buildScript = fileURLToPath(new URL("scripts/build-contact-qr.mjs", root));
+const localPathPattern = /(?:^|[\s("'=])[A-Z]:[\\/]|(?:file|vscode):\/\//gim;
+const publicTextLocalPathAllowlist = new Map([
+  ["docs/superpowers/plans/2026-07-20-autonomous-acceptance-agent-entries.md", [
+    ["file:///C:/Users/Alice/photo.png", 1],
+    ["C:\\\\Users\\\\Alice\\\\AppData\\\\Local", 1],
+  ]],
+  ["docs/superpowers/plans/2026-07-20-protocol-core-contracts.md", [
+    ["D:\\\\brief.json", 2],
+  ]],
+]);
+
+function localPathMatches(text) {
+  return [...text.matchAll(localPathPattern)].map((match) => match[0].trim());
+}
 
 async function decodeQr(filename) {
   return decodeQrFile(fileURLToPath(new URL(filename, root)));
@@ -65,6 +81,56 @@ test("detects a QR when a large card needs pixel preprocessing", async () => {
     const originalPixels = await sharp(qr).raw().toBuffer();
     const croppedPixels = await sharp(output).raw().toBuffer();
     assert.deepEqual(croppedPixels, originalPixels);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("caps QR crop candidates with a fixed budget", () => {
+  assert.equal(typeof cropBoxes, "function");
+  assert.equal(MAX_CROP_CANDIDATES, 96);
+  for (let size = 320; size <= 900; size += 1) {
+    const inset = Math.min(20, Math.floor((size - 280) / 2));
+    const bounds = {
+      minX: inset,
+      minY: inset,
+      maxX: size - inset,
+      maxY: size - inset,
+    };
+    const candidates = [...cropBoxes(bounds, size, size)];
+    assert.ok(candidates.length <= MAX_CROP_CANDIDATES, `${size}: ${candidates.length}`);
+  }
+});
+
+test("fails quickly and cleans temporary files when only preprocessed QR pixels decode", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "contact-qr-budget-test-"));
+  const input = join(directory, "blurred-card.png");
+  const output = join(directory, "qr.png");
+  try {
+    const qr = await sharp(await readFile(new URL("assets/contact/wechat-qr.png", root)))
+      .blur(0.7)
+      .linear(0.2, 102)
+      .png()
+      .toBuffer();
+    await sharp({
+      create: { width: 1400, height: 1800, channels: 4, background: "white" },
+    })
+      .composite([{ input: qr, left: 300, top: 500 }])
+      .png()
+      .toFile(input);
+
+    const started = Date.now();
+    const result = spawnSync(
+      process.execPath,
+      [buildScript, "--input", input, "--output", output],
+      { encoding: "utf8", timeout: 15_000 },
+    );
+
+    assert.equal(result.status, 1, result.error?.message);
+    assert.equal(result.stderr.trim(), "CONTACT_QR_CROP_NOT_DETECTED");
+    assert.ok(Date.now() - started < 15_000);
+    await assert.rejects(access(output), { code: "ENOENT" });
+    assert.deepEqual((await readdir(directory)).filter((name) => name.includes(".tmp.png")), []);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -141,4 +207,25 @@ test("publishes a concise Chinese product-first repository homepage", async () =
   assert.match(readme, /https:\/\/github\.com\/woshiwys07\/cross-agent-theme-skill\/issues/);
   assert.match(readme, /assets\/contact\/wechat-qr\.png/);
   assert.doesNotMatch(readme, /(?:^|[\s("'=])[A-Z]:[\\/]|(?:file|vscode):\/\//im);
+});
+
+test("keeps tracked public text free of local machine paths", async () => {
+  assert.deepEqual(localPathMatches("Run C:\\Users\\real-user\\private.txt"), ["C:\\"]);
+  assert.deepEqual(localPathMatches("See https://github.com/example/repository"), []);
+
+  const filenames = execFileSync(
+    "git",
+    ["ls-files", "--", "README.md", "SKILL.md", "references", "agents", "docs"],
+    { cwd: fileURLToPath(root), encoding: "utf8" },
+  ).trim().split(/\r?\n/).filter(Boolean);
+  const leaks = [];
+  for (const filename of filenames) {
+    let content = await readFile(new URL(filename, root), "utf8");
+    for (const [fixture, expectedCount] of publicTextLocalPathAllowlist.get(filename) ?? []) {
+      assert.equal(content.split(fixture).length - 1, expectedCount, `${filename}: ${fixture}`);
+      content = content.replaceAll(fixture, "");
+    }
+    for (const match of localPathMatches(content)) leaks.push(`${filename}: ${match}`);
+  }
+  assert.deepEqual(leaks, []);
 });

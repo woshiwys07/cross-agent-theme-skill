@@ -279,7 +279,7 @@ function validateArtifactUniqueness(report, errors) {
     const items = report?.results?.[kind];
     if (!Array.isArray(items)) continue;
     items.forEach((item, index) => artifacts.push({
-      location: `$.results.${kind}[${index}]`,
+      location: `$.results.${kind}[${index}].${kind === "visual" ? "screenshot" : "evidence"}`,
       value: kind === "visual" ? item?.screenshot : item?.evidence,
     }));
   }

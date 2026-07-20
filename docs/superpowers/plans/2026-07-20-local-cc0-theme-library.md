@@ -460,7 +460,9 @@ git commit -m "assets: define ten safe theme generation prompts"
 
 - [ ] **Step 1: 检测生成模式**
 
-Run: `node C:\Users\jjcun\.codex\skills\gpt-image-2\scripts\check-mode.js --json`
+先将当前环境中 `gpt-image-2` Skill 的根目录写入 `GPT_IMAGE_2_SKILL_ROOT`，再运行：
+
+`node (Join-Path $env:GPT_IMAGE_2_SKILL_ROOT "scripts\check-mode.js") --json`
 
 Expected in the current environment: `Mode B-or-C`；使用宿主原生图像生成工具。若环境变化，严格按 `gpt-image-2/SKILL.md` 选择 Mode A、B 或 C，不混用。
 
