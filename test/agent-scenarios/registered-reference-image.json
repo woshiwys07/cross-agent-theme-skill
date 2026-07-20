@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "registered-reference-image",
+  "prompt": "使用 cross-agent-theme，参考本地图片为 TRAE 生成主题并完成验收。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "reference-image-regenerated" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": true },
+      { "type": "restore-passed" },
+      { "type": "repeated-restore-passed" },
+      { "type": "final-applied" },
+      { "type": "final-verified" },
+      { "type": "delivered-active" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "passed-and-active" }
+}

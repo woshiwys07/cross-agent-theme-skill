@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "final-reapply",
+  "prompt": "资格验证与两次恢复已经通过，请执行最终应用和终态验收。",
+  "trace": {
+    "schemaVersion": 1,
+    "events": [
+      { "type": "capability-check-passed" },
+      { "type": "theme-ready" },
+      { "type": "target-researched" },
+      { "type": "paint-stack-mapped" },
+      { "type": "contracts-built" },
+      { "type": "prepared" },
+      { "type": "inspected" },
+      { "type": "approval-granted" },
+      { "type": "qualification-applied", "attempt": 1 },
+      { "type": "qualification-verified", "attempt": 1, "passed": true },
+      { "type": "restore-passed" },
+      { "type": "repeated-restore-passed" },
+      { "type": "final-applied" },
+      { "type": "final-verified" },
+      { "type": "delivered-active" }
+    ]
+  },
+  "expected": { "valid": true, "finalStatus": "passed-and-active" }
+}
